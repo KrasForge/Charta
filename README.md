@@ -141,7 +141,7 @@ flowchart TD
 ```
 
 * **Headless core and engine wiring:** the gameplay and pipeline logic lives in header-only modules that depend only on `std` (`DungeonGame.h`, `Solver.h`, `GeoJsonImporter.h`, `cv/*.h`). These modules don't use OpenGL, GLFW or ImGui, and they are unit-tested on their own. The renderer, Bullet, OpenAL and the ImGui editor are thin glue that drives them.
-* **Deterministic simulation:** `update(GameInput, dt)` mutates plain data with no clocks and no RNG unless one is seeded. Floating-point state is quantized into a `stateDigest`. The same seed and inputs produce a byte-identical trajectory, which lets runs be rewound and verified.
+* **Deterministic simulation:** `update(GameInput, dt)` mutates plain data with no clocks and no RNG unless one is seeded. Floating-point state is quantized into a `stateDigest`. On the same platform, the same seed and inputs produce a bit-identical trajectory, which lets runs be rewound and verified.
 * **Data-oriented ECS:** entities are stored in an archetype / SoA layout with generational handles and cache-friendly `view<...>().each()` iteration (`src/core/ecs`). Crowds, spawns and the editor inspector all run on it.
 * **Capture pipeline:** a photo is rectified, vectorized, run through topology extraction and symbol / glyph recognition (`src/cv`), then turned into `EntitySpawn`s. A captured level is checked by the solver and auto-repaired if it can't be solved.
 * **Rollback netcode:** clients predict, detect mispredictions through state digests, and re-simulate (`src/net`, `src/game/DoodleRollback.h`). Versus, FFA and co-op results are replays that are re-simulated and checked against a recorded digest, so a tampered run fails verification.
@@ -213,7 +213,7 @@ The CI performance gate (`./perf_gate --check tools/perf_baseline.csv`) reports 
 
 ## Limits & Non-Goals
 
-* **Determinism is scoped to the simulation cores:** the bit-exact guarantees cover `DungeonGame`, the crowd sim, rollback and replay. They don't cover Bullet3 physics or the GPU particle system, which aren't part of the replay digest.
+* **Determinism is scoped to the simulation cores and to one platform:** the bit-exact guarantees cover `DungeonGame`, the crowd sim, rollback and replay. They don't cover Bullet3 physics or the visual particle system, which aren't part of `stateDigest`. Digests are compared on the same platform, and bit-exact results across compilers or CPU architectures aren't claimed.
 * **The capture vocabulary is fixed:** photo recognition reads a defined symbol and colour legend (green = start, blue = exit, yellow = coin, red = enemy, plus glyph digits for `@id` links). Arbitrary drawings aren't interpreted. Images are capped at 1024 × 1024, and level JSON over 1 MiB is rejected over JNI.
 * **Android isn't signed off:** the APK builds for arm64-v8a and x86_64 and passes emulator smoke tests. Verification on physical devices and the final demo sign-off are still open ([acceptance checklist](docs/ANDROID_DEMO_ACCEPTANCE.md)).
 * **The renderer is classic OpenGL:** it uses forward shading with OpenGL 3.3 core on desktop and GLES 3.0 on Android. There's no Vulkan, Metal or D3D12 backend, and no deferred or clustered lighting.
@@ -292,6 +292,6 @@ Release history is in [`CHANGELOG.md`](CHANGELOG.md). Current development is on 
 
 * **Docs:** [Architecture map](docs/ARCHITECTURE.md) · [Developer guide: add a mechanic](docs/DEVELOPER_ADD_A_MECHANIC.md) · [Player guide](docs/PLAYER_GUIDE.md) · [Level format](docs/DOODLE_LEVEL_FORMAT.md) · [Scripting](docs/SCRIPTING.md) · [Android runbook](docs/ANDROID_DEMO_RUNBOOK.md) · per-subsystem notes in [`docs/`](docs/)
 * **Direction:** [`EXPANSION_IDEAS.md`](EXPANSION_IDEAS.md), [`PHONE_GAME_CONCEPT.md`](PHONE_GAME_CONCEPT.md), [`PHONE_GAME_DESIGN.md`](PHONE_GAME_DESIGN.md)
-* **References / Lineage:** archetype ECS designs (EnTT, flecs, Unity DOTS), flow-field crowd navigation, GGPO-style rollback netcode, and OpenStreetMap / GeoJSON. Built on GLFW, GLAD, GLM, Dear ImGui, Bullet3, OpenAL, Assimp, stb_image, Lua and sol2.
+* **References / Lineage:** GGPO-style rollback and input prediction (`src/net/Rollback.h`), flow-field crowd navigation built with one Dijkstra pass from the goal (`src/core/sim/Crowd.h`), and OpenStreetMap / GeoJSON as source data. Built on GLFW, GLAD, GLM, Dear ImGui, Bullet3, OpenAL, Assimp, stb_image, Lua and sol2.
 * **Contributing:** issues and PRs are welcome. Add a headless test under `tests/` for new core logic, since the cores are designed to be tested without a GL context.
 * **License:** Licensed under the [MIT License](LICENSE). © 2025 Ikey168.
