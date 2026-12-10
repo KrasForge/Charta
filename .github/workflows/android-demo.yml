@@ -98,6 +98,7 @@ jobs:
             android-apk-inventory.txt
             android-logcat.txt
             android-activities.txt
+            android-activities-launch.txt
           if-no-files-found: warn
 
   # Reproducible signed demo APK (A25 / #446). Runs the same scripts/android-demo-package.sh an
