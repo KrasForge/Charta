@@ -29,7 +29,7 @@ Done.
 
 *This sample imports a GeoJSON neighborhood and bakes a nav grid from it. It then routes a 200-agent crowd over flow fields, rewinds to tick 1000 and replays, and the replay matches the first run exactly. It needs no GPU, no window and no dependencies. Source: [`samples/vertical_slice_demo.cpp`](samples/vertical_slice_demo.cpp), built on [`src/game/VerticalSlice.h`](src/game/VerticalSlice.h).*
 
-The same pipeline runs **Doodlebound**: you draw a dungeon on paper, photograph it and play it in 3D ([concept](PHONE_GAME_CONCEPT.md), [design](PHONE_GAME_DESIGN.md)). The Android build of it is described in the [runbook](docs/ANDROID_DEMO_RUNBOOK.md), and emulator screenshots are in [`docs/evidence/`](docs/evidence/).
+The same pipeline runs **Doodlebound**: you draw a dungeon on paper, photograph it and play it in 3D ([concept](PHONE_GAME_CONCEPT.md), [design](PHONE_GAME_DESIGN.md)). The Android build of it is described in the [runbook](docs/ANDROID_DEMO_RUNBOOK.md). Testers receive the [handoff guide](docs/ANDROID_DEMO_HANDOFF.md) with a signed build, the [evidence index](docs/evidence/ANDROID_EVIDENCE_INDEX.md) tracks what has been verified, and emulator screenshots are in [`docs/evidence/`](docs/evidence/).
 
 <details>
 <summary>Contents</summary>
