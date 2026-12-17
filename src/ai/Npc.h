@@ -3,133 +3,94 @@
 #include "ai/Brain.h"
 #include "core/EventSystem.h"
 
-#include <functional>
+#include <cstddef>
 #include <memory>
 #include <string>
 #include <utility>
 #include <vector>
 
-/**
- * @file Npc.h
- * @brief An NPC (memory + swappable brain) wired to the EventSystem (issue #156).
- *
- * Milestone 13. Npc owns a goal, a Memory, and an IBrain that can be swapped at
- * runtime. It consumes perceived events (recording them to memory) and, on
- * decide(), runs its brain over the current situation to choose an action.
- *
- * NpcEventBridge connects an Npc to the engine's EventSystem: it subscribes the
- * NPC to event types (consume - each event becomes a Percept) and publishes the
- * chosen Decision back as an event (emit), so NPCs "emit/consume EventSystem
- * events" without the brain layer depending on the event system.
- */
-namespace IKore {
-namespace ai {
+namespace IKore::ai {
 
 class Npc {
 public:
     Npc(std::string name, std::unique_ptr<IBrain> brain, std::size_t memoryCapacity = 16)
-        : m_name(std::move(name)), m_brain(std::move(brain)), m_memory(memoryCapacity) {}
+        : name_(std::move(name)), brain_(std::move(brain)), memory_(memoryCapacity) {}
 
     void setGoal(std::string goal, const ecs::Vec3& goalPosition) {
-        m_goal = std::move(goal);
-        m_goalPosition = goalPosition;
+        goal_ = std::move(goal);
+        goalPos_ = goalPosition;
     }
-    void setPosition(const ecs::Vec3& position) { m_selfPosition = position; }
-    void setArriveRadius(float r) { m_arriveRadius = r; }
+    void setPosition(const ecs::Vec3& position) { pos_ = position; }
+    void setArriveRadius(float radius) { arriveRadius_ = radius; }
+    void setBrain(std::unique_ptr<IBrain> brain) { brain_ = std::move(brain); }
+    IBrain* brain() { return brain_.get(); }
 
-    /// Swap the decision-making brain at runtime (LLM <-> behavior tree, etc.).
-    void setBrain(std::unique_ptr<IBrain> brain) { m_brain = std::move(brain); }
-    IBrain* brain() { return m_brain.get(); }
-
-    /// Consume a perceived event: buffer it for the next decision and remember it.
     void perceive(const Percept& p) {
-        m_percepts.push_back(p);
-        m_memory.remember(p.type + ":" + p.subject);
+        percepts_.push_back(p);
+        memory_.remember(p.type + ":" + p.subject);
     }
 
-    /// Run the brain over the current context, then clear this tick's percepts.
     Decision decide() {
-        BrainContext ctx;
-        ctx.npcName = m_name;
-        ctx.goal = m_goal;
-        ctx.selfPosition = m_selfPosition;
-        ctx.goalPosition = m_goalPosition;
-        ctx.arriveRadius = m_arriveRadius;
-        ctx.percepts = m_percepts;
-        ctx.memory = &m_memory;
-
-        Decision d = m_brain ? m_brain->think(ctx) : Decision{};
-        m_percepts.clear();
-        return d;
+        BrainContext ctx{name_, goal_, pos_, goalPos_, arriveRadius_, percepts_, &memory_};
+        Decision chosen = brain_ ? brain_->think(ctx) : Decision{};
+        percepts_.clear();
+        return chosen;
     }
 
-    const std::string& name() const { return m_name; }
-    const std::string& goal() const { return m_goal; }
-    Memory& memory() { return m_memory; }
-    const Memory& memory() const { return m_memory; }
-    const ecs::Vec3& position() const { return m_selfPosition; }
-    std::size_t pendingPercepts() const { return m_percepts.size(); }
+    const std::string& name() const noexcept { return name_; }
+    const std::string& goal() const noexcept { return goal_; }
+    Memory& memory() noexcept { return memory_; }
+    const Memory& memory() const noexcept { return memory_; }
+    const ecs::Vec3& position() const noexcept { return pos_; }
+    std::size_t pendingPercepts() const noexcept { return percepts_.size(); }
 
 private:
-    std::string m_name;
-    std::unique_ptr<IBrain> m_brain;
-    Memory m_memory;
-    std::string m_goal;
-    ecs::Vec3 m_selfPosition{};
-    ecs::Vec3 m_goalPosition{};
-    float m_arriveRadius{0.5f};
-    std::vector<Percept> m_percepts;
+    std::string name_;
+    std::unique_ptr<IBrain> brain_;
+    Memory memory_;
+    std::string goal_;
+    ecs::Vec3 pos_{};
+    ecs::Vec3 goalPos_{};
+    float arriveRadius_ = 0.5f;
+    std::vector<Percept> percepts_;
 };
 
-/// Connects an Npc to the EventSystem for consuming and emitting events.
 class NpcEventBridge {
 public:
     explicit NpcEventBridge(Npc& npc, EventSystem& events = EventSystem::getInstance(),
                             std::string actionEventType = "npc.action")
-        : m_npc(npc), m_events(events), m_actionEventType(std::move(actionEventType)) {}
+        : npc_(npc), events_(events), actionEventType_(std::move(actionEventType)) {}
 
     ~NpcEventBridge() {
-        for (const EventSubscription& sub : m_subs) m_events.unsubscribe(sub);
+        for (const auto& sub : subs_) events_.unsubscribe(sub);
     }
 
     NpcEventBridge(const NpcEventBridge&) = delete;
     NpcEventBridge& operator=(const NpcEventBridge&) = delete;
 
-    /**
-     * @brief Subscribe to @p eventType; each event is consumed as a Percept.
-     *
-     * A TypedEventData<Percept> payload is used directly (its type filled in from
-     * @p eventType if empty); any other payload becomes a minimal Percept tagged
-     * with the event type, so generic world events are still perceived.
-     */
     void listen(const std::string& eventType) {
-        EventSubscription sub = m_events.subscribe(
-            eventType, [this, eventType](const std::shared_ptr<EventData>& data) {
+        subs_.push_back(events_.subscribe(
+            eventType, [this, eventType](const std::shared_ptr<EventData>& payload) {
                 Percept p;
-                if (auto* typed = dynamic_cast<TypedEventData<Percept>*>(data.get())) {
+                if (const auto* typed = dynamic_cast<const TypedEventData<Percept>*>(payload.get())) {
                     p = typed->data;
-                    if (p.type.empty()) p.type = eventType;
-                } else {
-                    p.type = eventType;
                 }
-                m_npc.perceive(p);
-            });
-        m_subs.push_back(sub);
+                if (p.type.empty()) p.type = eventType;
+                npc_.perceive(p);
+            }));
     }
 
-    /// Decide and publish the resulting action as an EventSystem event.
     Decision step() {
-        Decision d = m_npc.decide();
-        m_events.publish<Decision>(m_actionEventType, d);
-        return d;
+        Decision chosen = npc_.decide();
+        events_.publish<Decision>(actionEventType_, chosen);
+        return chosen;
     }
 
 private:
-    Npc& m_npc;
-    EventSystem& m_events;
-    std::string m_actionEventType;
-    std::vector<EventSubscription> m_subs;
+    Npc& npc_;
+    EventSystem& events_;
+    std::string actionEventType_;
+    std::vector<EventSubscription> subs_;
 };
 
-} // namespace ai
-} // namespace IKore
+} // namespace IKore::ai
