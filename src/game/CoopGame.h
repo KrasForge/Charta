@@ -1,129 +1,111 @@
 #pragma once
 
-#include "core/sim/StateHash.h" // sim::StateHash (desync digest)
-#include "game/DoodleScene.h"   // convert, LevelSpec
-#include "game/DungeonGame.h"   // DungeonGame, GameInput, GameStatus, loadGame
-#include "game/LevelFormat.h"   // fromLevelJson
+#include "core/sim/StateHash.h"
+#include "game/DoodleScene.h"
+#include "game/DungeonGame.h"
+#include "game/LevelFormat.h"
 
+#include <algorithm>
+#include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <string>
 #include <vector>
 
-/**
- * @file CoopGame.h
- * @brief Shared-world co-op: N avatars in one DungeonGame (issue #356).
- *
- * The rollback adapter (#291/#337) runs one independent game per player. Co-op is the
- * opposite: a single shared world that N avatars inhabit at once. CoopGame reuses a
- * DungeonGame purely for its geometry and shared state - walls and closed-door collision
- * (blocked()), coins/keys/switches/toggle-walls/hazards, enemies and the exit - but drives
- * several avatars through it, folding N inputs into one deterministic step(). Pickups and
- * switches are shared (any avatar collects a coin, flips a switch), enemies chase the
- * nearest living avatar, a hazard or enemy kills the avatar it touches, the level clears
- * when every living avatar stands on the exit with all coins collected, and it is lost when
- * every avatar has died.
- *
- * coopDigest() hashes the whole shared state (every avatar + the world) so a rollback
- * session can detect desync, exactly like stateDigest (#337). Deterministic (no RNG, no wall
- * clock) and header-only; the single-player DungeonGame is untouched.
- */
-namespace IKore {
-namespace game {
+namespace IKore::game {
 
 struct CoopAvatar {
     ecs::Vec3 position{};
-    bool alive{true};
+    bool alive = true;
 };
 
-/// A single shared world inhabited by N avatars.
 struct CoopGame {
-    DungeonGame world;               ///< geometry + shared collectibles/hazards/enemies/exit.
-    std::vector<CoopAvatar> avatars; ///< the players in the one world.
-    GameStatus status{GameStatus::Playing};
+    DungeonGame world;
+    std::vector<CoopAvatar> avatars;
+    GameStatus status = GameStatus::Playing;
 
-    int aliveCount() const {
-        int n = 0;
-        for (const CoopAvatar& a : avatars) n += a.alive ? 1 : 0;
-        return n;
+    int aliveCount() const noexcept {
+        return static_cast<int>(std::count_if(avatars.begin(), avatars.end(),
+                                              [](const CoopAvatar& a) noexcept { return a.alive; }));
     }
-    bool won() const { return status == GameStatus::Won; }
-    bool lost() const { return status == GameStatus::Lost; }
 
-    /// Advance the shared world one tick from one input per avatar (missing -> no move).
+    bool won() const noexcept { return status == GameStatus::Won; }
+    bool lost() const noexcept { return status == GameStatus::Lost; }
+
     void step(const std::vector<GameInput>& inputs, float dt) {
         if (status != GameStatus::Playing) return;
 
-        // 1. Move each living avatar with wall/door collision (axis slide).
         for (std::size_t i = 0; i < avatars.size(); ++i) {
-            CoopAvatar& av = avatars[i];
-            if (!av.alive) continue;
-            const GameInput in = i < inputs.size() ? inputs[i] : GameInput{};
-            const float len = std::sqrt(in.moveX * in.moveX + in.moveZ * in.moveZ);
-            if (len > 1e-6f) {
-                const float step = world.playerSpeed * dt;
-                av.position = slide(av.position, (in.moveX / len) * step, (in.moveZ / len) * step,
-                                    world.playerRadius);
+            if (!avatars[i].alive) continue;
+            const GameInput cmd = i < inputs.size() ? inputs[i] : GameInput{};
+            const float mag = std::sqrt(cmd.moveX * cmd.moveX + cmd.moveZ * cmd.moveZ);
+            if (mag > 1e-6f) {
+                const float dist = world.playerSpeed * dt;
+                avatars[i].position =
+                    moveSlide(avatars[i].position, (cmd.moveX / mag) * dist, (cmd.moveZ / mag) * dist,
+                              world.playerRadius);
             }
         }
 
-        // 2. Shared pickups + switches (any avatar triggers them).
-        for (Coin& c : world.coins) {
-            if (c.collected) continue;
-            for (const CoopAvatar& av : avatars)
-                if (av.alive && within(av.position, c.position, world.playerRadius + world.coinRadius)) {
-                    c.collected = true;
-                    ++world.coinsCollected;
-                    break;
-                }
-        }
-        for (Key& k : world.keys) {
-            if (k.collected) continue;
-            for (const CoopAvatar& av : avatars)
-                if (av.alive && within(av.position, k.position, world.playerRadius + world.keyRadius)) {
-                    k.collected = true;
-                    for (LockedDoor& d : world.lockedDoors)
-                        if (d.id == k.id) d.open = true;
-                    break;
-                }
-        }
-        for (Switch& sw : world.switches) {
-            bool pressed = false;
-            for (const CoopAvatar& av : avatars)
-                if (av.alive && within(av.position, sw.position, world.playerRadius + world.switchRadius)) {
-                    pressed = true;
-                    break;
-                }
-            if (pressed && !sw.wasPressed)
-                for (ToggleWall& w : world.toggleWalls)
-                    if (w.id == sw.id) w.solid = !w.solid;
-            sw.wasPressed = pressed;
+        const auto anyAliveNear = [&](const ecs::Vec3& pt, float r) noexcept {
+            return std::any_of(avatars.begin(), avatars.end(), [&](const CoopAvatar& av) noexcept {
+                return av.alive && inRangeXZ(av.position, pt, r);
+            });
+        };
+
+        for (auto& coin : world.coins) {
+            if (!coin.collected && anyAliveNear(coin.position, world.playerRadius + world.coinRadius)) {
+                coin.collected = true;
+                ++world.coinsCollected;
+            }
         }
 
-        // 3. Enemies chase the nearest living avatar; contact kills that avatar.
-        for (Enemy& e : world.enemies) {
-            int target = nearestAlive(e.position);
+        for (auto& key : world.keys) {
+            if (!key.collected && anyAliveNear(key.position, world.playerRadius + world.keyRadius)) {
+                key.collected = true;
+                for (auto& door : world.lockedDoors) {
+                    if (door.id == key.id) door.open = true;
+                }
+            }
+        }
+
+        for (auto& sw : world.switches) {
+            const bool active = anyAliveNear(sw.position, world.playerRadius + world.switchRadius);
+            if (active && !sw.wasPressed) {
+                for (auto& tw : world.toggleWalls) {
+                    if (tw.id == sw.id) tw.solid = !tw.solid;
+                }
+            }
+            sw.wasPressed = active;
+        }
+
+        const auto killNear = [&](const ecs::Vec3& threat, float r) noexcept {
+            for (auto& av : avatars) {
+                if (av.alive && inRangeXZ(av.position, threat, r)) av.alive = false;
+            }
+        };
+
+        for (auto& foe : world.enemies) {
+            const int target = closestLiving(foe.position);
             if (target >= 0) {
-                const ecs::Vec3 tp = avatars[static_cast<std::size_t>(target)].position;
-                const float dx = tp.x - e.position.x, dz = tp.z - e.position.z;
-                const float d = std::sqrt(dx * dx + dz * dz);
-                if (d > 1e-6f) {
-                    const float step = world.enemySpeed * dt;
-                    e.position = slide(e.position, (dx / d) * step, (dz / d) * step, world.enemyRadius);
+                const ecs::Vec3& dst = avatars[static_cast<std::size_t>(target)].position;
+                const float dx = dst.x - foe.position.x;
+                const float dz = dst.z - foe.position.z;
+                const float dist = std::sqrt(dx * dx + dz * dz);
+                if (dist > 1e-6f) {
+                    const float stepDist = world.enemySpeed * dt;
+                    foe.position = moveSlide(foe.position, (dx / dist) * stepDist,
+                                             (dz / dist) * stepDist, world.enemyRadius);
                 }
             }
-            for (CoopAvatar& av : avatars)
-                if (av.alive && within(av.position, e.position, world.playerRadius + world.enemyRadius))
-                    av.alive = false;
+            killNear(foe.position, world.playerRadius + world.enemyRadius);
         }
 
-        // 4. Hazards kill an avatar on contact.
-        for (const Hazard& h : world.hazards)
-            for (CoopAvatar& av : avatars)
-                if (av.alive && within(av.position, h.position, world.playerRadius + world.hazardRadius))
-                    av.alive = false;
+        for (const auto& hz : world.hazards) {
+            killNear(hz.position, world.playerRadius + world.hazardRadius);
+        }
 
-        // 5. Resolve the shared win/lose.
         if (aliveCount() == 0) {
             status = GameStatus::Lost;
             return;
@@ -133,114 +115,119 @@ struct CoopGame {
         }
     }
 
-    bool allAliveAtExit() const {
-        bool any = false;
-        for (const CoopAvatar& av : avatars) {
+    bool allAliveAtExit() const noexcept {
+        bool hasLiving = false;
+        const float reach = world.playerRadius + world.exitRadius;
+        for (const auto& av : avatars) {
             if (!av.alive) continue;
-            any = true;
-            if (!within(av.position, world.exitPosition, world.playerRadius + world.exitRadius))
-                return false;
+            hasLiving = true;
+            if (!inRangeXZ(av.position, world.exitPosition, reach)) return false;
         }
-        return any;
+        return hasLiving;
     }
 
 private:
-    static bool within(const ecs::Vec3& a, const ecs::Vec3& b, float r) {
-        const float dx = a.x - b.x, dz = a.z - b.z;
+    static bool inRangeXZ(const ecs::Vec3& a, const ecs::Vec3& b, float r) noexcept {
+        const float dx = a.x - b.x;
+        const float dz = a.z - b.z;
         return dx * dx + dz * dz <= r * r;
     }
-    ecs::Vec3 slide(const ecs::Vec3& from, float dx, float dz, float radius) const {
-        const ecs::Vec3 full{from.x + dx, from.y, from.z + dz};
-        if (!world.blocked(full, radius)) return full;
-        const ecs::Vec3 xo{from.x + dx, from.y, from.z};
-        if (!world.blocked(xo, radius)) return xo;
-        const ecs::Vec3 zo{from.x, from.y, from.z + dz};
-        if (!world.blocked(zo, radius)) return zo;
-        return from;
+
+    ecs::Vec3 moveSlide(const ecs::Vec3& origin, float dx, float dz, float r) const noexcept {
+        const ecs::Vec3 tries[3] = {
+            {origin.x + dx, origin.y, origin.z + dz},
+            {origin.x + dx, origin.y, origin.z},
+            {origin.x, origin.y, origin.z + dz},
+        };
+        for (const auto& cand : tries) {
+            if (!world.blocked(cand, r)) return cand;
+        }
+        return origin;
     }
-    int nearestAlive(const ecs::Vec3& p) const {
-        int best = -1;
-        float bestD = 0.0f;
+
+    int closestLiving(const ecs::Vec3& from) const noexcept {
+        int picked = -1;
+        float minSq = 0.0f;
         for (std::size_t i = 0; i < avatars.size(); ++i) {
             if (!avatars[i].alive) continue;
-            const float dx = avatars[i].position.x - p.x, dz = avatars[i].position.z - p.z;
-            const float d = dx * dx + dz * dz;
-            if (best < 0 || d < bestD) { best = static_cast<int>(i); bestD = d; }
+            const float dx = avatars[i].position.x - from.x;
+            const float dz = avatars[i].position.z - from.z;
+            const float dSq = dx * dx + dz * dz;
+            if (picked < 0 || dSq < minSq) {
+                picked = static_cast<int>(i);
+                minSq = dSq;
+            }
         }
-        return best;
+        return picked;
     }
 };
 
-/// Build a co-op game from a loaded level: @p numAvatars avatars at the player spawn.
 inline CoopGame makeCoopGame(const DungeonGame& base, int numAvatars) {
-    CoopGame g;
-    g.world = base;
-    if (numAvatars < 1) numAvatars = 1;
-    g.avatars.assign(static_cast<std::size_t>(numAvatars), CoopAvatar{base.playerPosition, true});
-    return g;
+    CoopGame game;
+    game.world = base;
+    const int count = std::max(1, numAvatars);
+    game.avatars.assign(static_cast<std::size_t>(count), CoopAvatar{base.playerPosition, true});
+    return game;
 }
 
-/// Build a co-op game from a level's JSON (empty avatars if the level fails to parse).
 inline CoopGame makeCoopGameJson(const std::string& levelJson, int numAvatars) {
     LevelSpec spec;
-    if (!fromLevelJson(levelJson, spec)) return CoopGame{};
+    if (!fromLevelJson(levelJson, spec)) return {};
     return makeCoopGame(loadGame(convert(spec)), numAvatars);
 }
 
-namespace detail {
-inline void coopHashFloat(sim::StateHash& h, float f) {
-    std::uint32_t bits = 0;
-    std::memcpy(&bits, &f, sizeof(bits));
-    h.addU32(bits);
-}
-} // namespace detail
+inline std::uint64_t coopDigest(const CoopGame& g) noexcept {
+    sim::StateHash hasher;
+    const auto mixFloat = [&hasher](float v) noexcept {
+        std::uint32_t raw = 0;
+        std::memcpy(&raw, &v, sizeof(raw));
+        hasher.addU32(raw);
+    };
+    const auto mixFlag = [&hasher](bool b) noexcept { hasher.addU32(b ? 1u : 0u); };
 
-/// A digest of the whole shared state (avatars + world) for desync detection.
-inline std::uint64_t coopDigest(const CoopGame& g) {
-    sim::StateHash h;
-    h.addI32(static_cast<std::int32_t>(g.status));
-    h.addI32(g.world.coinsCollected);
-    for (const CoopAvatar& a : g.avatars) {
-        detail::coopHashFloat(h, a.position.x);
-        detail::coopHashFloat(h, a.position.z);
-        h.addU32(a.alive ? 1u : 0u);
+    hasher.addI32(static_cast<std::int32_t>(g.status));
+    hasher.addI32(g.world.coinsCollected);
+    for (const auto& av : g.avatars) {
+        mixFloat(av.position.x);
+        mixFloat(av.position.z);
+        mixFlag(av.alive);
     }
-    for (const Coin& c : g.world.coins) h.addU32(c.collected ? 1u : 0u);
-    for (const Key& k : g.world.keys) h.addU32(k.collected ? 1u : 0u);
-    for (const LockedDoor& d : g.world.lockedDoors) h.addU32(d.open ? 1u : 0u);
-    for (const Switch& s : g.world.switches) h.addU32(s.wasPressed ? 1u : 0u);
-    for (const ToggleWall& w : g.world.toggleWalls) h.addU32(w.solid ? 1u : 0u);
-    for (const Enemy& e : g.world.enemies) {
-        detail::coopHashFloat(h, e.position.x);
-        detail::coopHashFloat(h, e.position.z);
+    for (const auto& coin : g.world.coins) mixFlag(coin.collected);
+    for (const auto& key : g.world.keys) mixFlag(key.collected);
+    for (const auto& door : g.world.lockedDoors) mixFlag(door.open);
+    for (const auto& sw : g.world.switches) mixFlag(sw.wasPressed);
+    for (const auto& wall : g.world.toggleWalls) mixFlag(wall.solid);
+    for (const auto& foe : g.world.enemies) {
+        mixFloat(foe.position.x);
+        mixFloat(foe.position.z);
     }
-    return h.digest();
+    return hasher.digest();
 }
 
-/// A minimal deterministic co-op session (mirrors the Versus/FFA entry points): fold one
-/// input per avatar each tick and expose a digest for desync detection.
 class CoopSession {
 public:
     CoopSession(const std::string& levelJson, int numAvatars, float dt = 1.0f / 60.0f)
-        : m_game(makeCoopGameJson(levelJson, numAvatars)), m_dt(dt) {}
-    CoopSession(const DungeonGame& base, int numAvatars, float dt = 1.0f / 60.0f)
-        : m_game(makeCoopGame(base, numAvatars)), m_dt(dt) {}
+        : game_(makeCoopGameJson(levelJson, numAvatars)), dt_(dt) {}
 
-    bool valid() const { return !m_game.avatars.empty(); }
+    CoopSession(const DungeonGame& base, int numAvatars, float dt = 1.0f / 60.0f)
+        : game_(makeCoopGame(base, numAvatars)), dt_(dt) {}
+
+    bool valid() const noexcept { return !game_.avatars.empty(); }
+
     void advance(const std::vector<GameInput>& inputs) {
-        m_game.step(inputs, m_dt);
-        ++m_tick;
+        game_.step(inputs, dt_);
+        ++tick_;
     }
-    int tick() const { return m_tick; }
-    GameStatus status() const { return m_game.status; }
-    const CoopGame& game() const { return m_game; }
-    std::uint64_t digest() const { return coopDigest(m_game); }
+
+    int tick() const noexcept { return tick_; }
+    GameStatus status() const noexcept { return game_.status; }
+    const CoopGame& game() const noexcept { return game_; }
+    std::uint64_t digest() const noexcept { return coopDigest(game_); }
 
 private:
-    CoopGame m_game;
-    float m_dt;
-    int m_tick{0};
+    CoopGame game_;
+    float dt_;
+    int tick_ = 0;
 };
 
-} // namespace game
-} // namespace IKore
+} // namespace IKore::game
