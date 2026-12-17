@@ -1,203 +1,173 @@
 #pragma once
 
-#include <cstdint>
+#include <algorithm>
+#include <cstddef>
+#include <deque>
 #include <functional>
-#include <map>
 #include <utility>
 #include <vector>
 
-/**
- * @file Rollback.h
- * @brief GGPO-style rollback + input prediction netcode (issue #160).
- *
- * Milestone 14. A deterministic rollback session built on the simulation core
- * (#159): every peer runs the same deterministic step from the same inputs, so
- * given identical inputs they reach identical state. Because remote inputs arrive
- * late (latency) or out of order / dropped (loss), each peer predicts the missing
- * inputs (repeat the last known input) and advances anyway. When an authoritative
- * remote input arrives for a past frame and differs from what was predicted, the
- * session rolls back to that frame, restores the saved state, and resimulates
- * forward with the corrected inputs - producing the correct state with no visible
- * corruption (only a brief silent correction).
- *
- * RollbackSession is templated on the user's State (a value type, snapshotted per
- * frame) and Input (a small value type with operator==). The step function
- * advances State by one fixed frame given every player's input for that frame:
- * use the deterministic Fixed math + DeterministicRng from #159 inside it. This
- * is the engine-agnostic core a NetworkComponent / NetworkSystem can drive.
- *
- * Header-only and dependency-free.
- */
-namespace IKore {
-namespace net {
+namespace IKore::net {
 
 template <class Input>
 struct InputSlot {
     Input value{};
-    bool present{false};   ///< an input (predicted or authoritative) exists here.
-    bool confirmed{false}; ///< the input is authoritative (not a prediction).
+    bool present = false;
+    bool confirmed = false;
 };
 
 template <class State, class Input>
 class RollbackSession {
 public:
-    /// step(state, inputsForFrame, frame): advance one fixed frame deterministically.
     using StepFn = std::function<void(State&, const std::vector<Input>&, int)>;
 
     RollbackSession(int numPlayers, int localPlayer, State initial, StepFn step,
                     int maxRollbackFrames = 256)
-        : m_numPlayers(numPlayers),
-          m_local(localPlayer),
-          m_state(std::move(initial)),
-          m_step(std::move(step)),
-          m_window(maxRollbackFrames < 1 ? 1 : maxRollbackFrames) {
-        m_inputs.resize(static_cast<std::size_t>(numPlayers));
-        m_snapshots[0] = m_state; // state at frame 0
+        : players_(numPlayers),
+          local_(localPlayer),
+          state_(std::move(initial)),
+          step_(std::move(step)),
+          maxWindow_(std::max(1, maxRollbackFrames)) {
+        snapshots_.push_back(state_);
     }
 
-    int currentFrame() const { return m_frame; }
-    const State& state() const { return m_state; }
-    int rollbackCount() const { return m_rollbackCount; }
-    int numPlayers() const { return m_numPlayers; }
+    int currentFrame() const noexcept { return frame_; }
+    const State& state() const noexcept { return state_; }
+    int rollbackCount() const noexcept { return rollbacks_; }
+    int numPlayers() const noexcept { return players_; }
 
-    /**
-     * @brief Advance one frame using the local player's authoritative input.
-     *        Missing remote inputs are predicted (repeat last known).
-     */
     void advanceFrame(const Input& localInput) {
-        ensureFrame(m_frame);
-        setInput(m_local, m_frame, localInput, /*confirmed=*/true);
-        for (int p = 0; p < m_numPlayers; ++p) {
-            if (p == m_local) continue;
-            if (!slot(p, m_frame).present) {
-                setInput(p, m_frame, predict(p, m_frame), /*confirmed=*/false);
+        reserveFrame(frame_);
+        if (local_ >= 0 && local_ < players_) {
+            assignSlot(local_, frame_, localInput, true);
+        }
+        for (int p = 0; p < players_; ++p) {
+            if (p != local_ && !slotAt(p, frame_).present) {
+                assignSlot(p, frame_, predictInput(p, frame_), false);
             }
         }
-        m_snapshots[m_frame] = m_state; // state at this frame, before stepping it
-        simulate(m_frame);
-        ++m_frame;
-        trimSnapshots();
+        saveSnapshot(frame_);
+        runStep(frame_);
+        ++frame_;
+        pruneHistory();
     }
 
-    /**
-     * @brief Apply an authoritative input from a remote peer for (player, frame).
-     *
-     * If that frame was already simulated with a different predicted input, the
-     * session rolls back to it and resimulates forward. A future frame is simply
-     * recorded and used authoritatively when reached.
-     */
     void addRemoteInput(int player, int frame, const Input& input) {
-        if (player < 0 || player >= m_numPlayers || frame < 0) return;
-        ensureFrame(frame);
-        InputSlot<Input>& s = slot(player, frame);
-        const bool wasPredicted = s.present && !s.confirmed;
-        const bool mispredicted = wasPredicted && !(s.value == input);
-        s.value = input;
-        s.present = true;
-        s.confirmed = true;
-
-        if (frame < m_frame && mispredicted) rollbackAndResimulate(frame);
+        if (player < 0 || player >= players_ || frame < 0) return;
+        reserveFrame(frame);
+        auto& entry = slotAt(player, frame);
+        const bool mismatch = entry.present && !entry.confirmed && !(entry.value == input);
+        entry.value = input;
+        entry.present = true;
+        entry.confirmed = true;
+        if (frame < frame_ && mismatch) resimulateFrom(frame);
     }
 
-    /// Highest frame F such that every player's input is confirmed for [0, F).
     int confirmedFrame() const {
-        for (int f = 0;; ++f) {
-            for (int p = 0; p < m_numPlayers; ++p) {
-                const auto& col = m_inputs[static_cast<std::size_t>(p)];
-                if (f >= static_cast<int>(col.size()) || !col[static_cast<std::size_t>(f)].present ||
-                    !col[static_cast<std::size_t>(f)].confirmed) {
-                    return f;
-                }
+        if (players_ <= 0) return 0;
+        for (int f = 0; f < totalFrames_; ++f) {
+            for (int p = 0; p < players_; ++p) {
+                const auto& entry = slotAt(p, f);
+                if (!entry.present || !entry.confirmed) return f;
             }
         }
+        return totalFrames_;
     }
 
-    /// State at a past frame boundary (if still within the snapshot window).
     bool snapshotAt(int frame, State& out) const {
-        auto it = m_snapshots.find(frame);
-        if (it == m_snapshots.end()) return false;
-        out = it->second;
+        if (frame < baseFrame_) return false;
+        const auto offset = static_cast<std::size_t>(frame - baseFrame_);
+        if (offset >= snapshots_.size()) return false;
+        out = snapshots_[offset];
         return true;
     }
 
 private:
-    InputSlot<Input>& slot(int p, int frame) {
-        return m_inputs[static_cast<std::size_t>(p)][static_cast<std::size_t>(frame)];
-    }
-    const InputSlot<Input>& slot(int p, int frame) const {
-        return m_inputs[static_cast<std::size_t>(p)][static_cast<std::size_t>(frame)];
+    InputSlot<Input>& slotAt(int player, int frame) {
+        return slots_[static_cast<std::size_t>(frame) * static_cast<std::size_t>(players_) +
+                      static_cast<std::size_t>(player)];
     }
 
-    void ensureFrame(int frame) {
-        for (auto& col : m_inputs) {
-            if (static_cast<int>(col.size()) <= frame) col.resize(static_cast<std::size_t>(frame) + 1);
-        }
+    const InputSlot<Input>& slotAt(int player, int frame) const {
+        return slots_[static_cast<std::size_t>(frame) * static_cast<std::size_t>(players_) +
+                      static_cast<std::size_t>(player)];
     }
 
-    void setInput(int p, int frame, const Input& value, bool confirmed) {
-        InputSlot<Input>& s = slot(p, frame);
-        s.value = value;
-        s.present = true;
-        s.confirmed = confirmed;
+    void reserveFrame(int frame) {
+        if (players_ <= 0 || frame < totalFrames_) return;
+        totalFrames_ = frame + 1;
+        slots_.resize(static_cast<std::size_t>(totalFrames_) * static_cast<std::size_t>(players_));
     }
 
-    /// Predict a player's input at @p frame: repeat its most recent known input.
-    Input predict(int p, int frame) const {
-        const auto& col = m_inputs[static_cast<std::size_t>(p)];
-        for (int f = frame - 1; f >= 0; --f) {
-            if (f < static_cast<int>(col.size()) && col[static_cast<std::size_t>(f)].present) {
-                return col[static_cast<std::size_t>(f)].value;
-            }
+    void assignSlot(int player, int frame, const Input& input, bool confirmed) {
+        auto& entry = slotAt(player, frame);
+        entry.value = input;
+        entry.present = true;
+        entry.confirmed = confirmed;
+    }
+
+    Input predictInput(int player, int frame) const {
+        for (int f = std::min(frame - 1, totalFrames_ - 1); f >= 0; --f) {
+            const auto& entry = slotAt(player, f);
+            if (entry.present) return entry.value;
         }
         return Input{};
     }
 
-    void simulate(int frame) {
-        std::vector<Input> inputs(static_cast<std::size_t>(m_numPlayers));
-        for (int p = 0; p < m_numPlayers; ++p) inputs[static_cast<std::size_t>(p)] = slot(p, frame).value;
-        m_step(m_state, inputs, frame);
+    void saveSnapshot(int frame) {
+        const auto offset = static_cast<std::size_t>(frame - baseFrame_);
+        if (offset < snapshots_.size()) {
+            snapshots_[offset] = state_;
+        } else {
+            snapshots_.push_back(state_);
+        }
     }
 
-    void rollbackAndResimulate(int target) {
-        auto it = m_snapshots.find(target);
-        if (it == m_snapshots.end()) { // too old to correct; clamp to the oldest we kept
-            it = m_snapshots.begin();
-            target = it->first;
+    void runStep(int frame) {
+        std::vector<Input> frameInputs(static_cast<std::size_t>(std::max(0, players_)));
+        for (int p = 0; p < players_; ++p) {
+            frameInputs[static_cast<std::size_t>(p)] = slotAt(p, frame).value;
         }
-        const int head = m_frame;
-        m_state = it->second;
-        m_frame = target;
-        for (int f = target; f < head; ++f) {
-            // Re-predict any still-unconfirmed remote inputs using corrected history.
-            for (int p = 0; p < m_numPlayers; ++p) {
-                if (p == m_local) continue;
-                if (!slot(p, f).confirmed) setInput(p, f, predict(p, f), /*confirmed=*/false);
+        step_(state_, frameInputs, frame);
+    }
+
+    void resimulateFrom(int targetFrame) {
+        const int start = std::max(targetFrame, baseFrame_);
+        const int end = frame_;
+        state_ = snapshots_[static_cast<std::size_t>(start - baseFrame_)];
+        frame_ = start;
+        for (int f = start; f < end; ++f) {
+            for (int p = 0; p < players_; ++p) {
+                if (p != local_ && !slotAt(p, f).confirmed) {
+                    assignSlot(p, f, predictInput(p, f), false);
+                }
             }
-            m_snapshots[f] = m_state;
-            simulate(f);
-            ++m_frame;
+            snapshots_[static_cast<std::size_t>(f - baseFrame_)] = state_;
+            runStep(f);
+            ++frame_;
         }
-        ++m_rollbackCount;
+        ++rollbacks_;
     }
 
-    void trimSnapshots() {
-        const int oldest = m_frame - m_window;
-        if (oldest <= 0) return;
-        while (!m_snapshots.empty() && m_snapshots.begin()->first < oldest) {
-            m_snapshots.erase(m_snapshots.begin());
+    void pruneHistory() {
+        const int keepFrom = frame_ - maxWindow_;
+        while (baseFrame_ < keepFrom && !snapshots_.empty()) {
+            snapshots_.pop_front();
+            ++baseFrame_;
         }
     }
 
-    int m_numPlayers;
-    int m_local;
-    State m_state;
-    StepFn m_step;
-    int m_window;
-    int m_frame{0};
-    int m_rollbackCount{0};
-    std::vector<std::vector<InputSlot<Input>>> m_inputs; // [player][frame]
-    std::map<int, State> m_snapshots;                    // frame -> state at that frame
+    int players_;
+    int local_;
+    State state_;
+    StepFn step_;
+    int maxWindow_;
+    int frame_ = 0;
+    int rollbacks_ = 0;
+    int totalFrames_ = 0;
+    int baseFrame_ = 0;
+    std::vector<InputSlot<Input>> slots_;
+    std::deque<State> snapshots_;
 };
 
-} // namespace net
-} // namespace IKore
+} // namespace IKore::net

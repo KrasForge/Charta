@@ -1,113 +1,105 @@
 #pragma once
 
-#include "game/SpectatorUi.h" // ReplayScrubber, buildFfaHud, ffaStandingsLines
-#include "ui/HudFramework.h"  // Hud, HudElement, hudBar, hudText, HudWidget
+#include "game/SpectatorUi.h"
+#include "ui/HudFramework.h"
 
+#include <cmath>
 #include <cstddef>
 #include <string>
 #include <vector>
 
-/**
- * @file SpectatorControls.h
- * @brief Wire the replay scrubber to input and resolve the spectator HUD for drawing (#352).
- *
- * SpectatorUi (#335) supplies the FFA standings HUD and a ReplayScrubber as header-only
- * state on the HUD framework (#55). This closes the live-engine gap: a small command layer
- * maps input (play/pause, step, seek) onto the scrubber, a scrubber HUD (progress bar +
- * label) is built on the same framework, and resolveHud() turns a bound Hud into a flat list
- * of positioned draw items so the GL pass can draw every element each frame from its live
- * source. All renderer-agnostic and headlessly testable; the gl-labelled tool does the draw.
- */
-namespace IKore {
-namespace game {
+namespace IKore::game {
 
-// --- Replay scrubber controls (input -> scrubber) ----------------------------
-
-/// A control action for the replay scrubber, e.g. from a key or UI button.
 enum class ScrubCommand { None, TogglePlay, Play, Pause, StepBack, StepForward, SeekFraction };
 
-/// Apply a control command to @p sc. Stepping/seeking pauses playback (manual scrub), and
-/// SeekFraction uses @p arg in [0,1] as a position along the timeline.
-inline void applyScrub(ReplayScrubber& sc, ScrubCommand cmd, float arg = 0.0f) {
+// Step/seek commands pause playback; SeekFraction maps arg in [0, 1] across [0, length].
+inline void applyScrub(ReplayScrubber& scrubber, ScrubCommand cmd, float arg = 0.0f) {
     switch (cmd) {
-        case ScrubCommand::TogglePlay: sc.togglePlay(); break;
-        case ScrubCommand::Play: sc.play(); break;
-        case ScrubCommand::Pause: sc.pause(); break;
+        case ScrubCommand::TogglePlay:
+            scrubber.togglePlay();
+            return;
+        case ScrubCommand::Play:
+            scrubber.play();
+            return;
+        case ScrubCommand::Pause:
+            scrubber.pause();
+            return;
         case ScrubCommand::StepBack:
-            sc.pause();
-            if (sc.tick() > 0) sc.seek(sc.tick() - 1);
-            break;
+            scrubber.pause();
+            if (scrubber.tick() > 0) scrubber.seek(scrubber.tick() - 1);
+            return;
         case ScrubCommand::StepForward:
-            sc.pause();
-            sc.seek(sc.tick() + 1);
-            break;
+            scrubber.pause();
+            if (!scrubber.atEnd()) scrubber.seek(scrubber.tick() + 1);
+            return;
         case ScrubCommand::SeekFraction: {
-            float f = arg < 0.0f ? 0.0f : (arg > 1.0f ? 1.0f : arg);
-            sc.pause();
-            sc.seek(static_cast<std::size_t>(f * static_cast<float>(sc.length()) + 0.5f));
-            break;
+            const float unit = (arg > 0.0f) ? (arg < 1.0f ? arg : 1.0f) : 0.0f;
+            const auto target = static_cast<std::size_t>(
+                std::floor(unit * static_cast<float>(scrubber.length()) + 0.5f));
+            scrubber.pause();
+            scrubber.seek(target);
+            return;
         }
-        case ScrubCommand::None: break;
+        case ScrubCommand::None:
+            return;
     }
 }
 
-// --- Scrubber HUD ------------------------------------------------------------
-
-/// Timeline progress in [0,1] (0 when empty).
-inline float scrubProgress(const ReplayScrubber& sc) {
-    return sc.length() ? static_cast<float>(sc.tick()) / static_cast<float>(sc.length()) : 0.0f;
+inline float scrubProgress(const ReplayScrubber& scrubber) {
+    const std::size_t total = scrubber.length();
+    if (total == 0) return 0.0f;
+    return static_cast<float>(scrubber.tick()) / static_cast<float>(total);
 }
 
-/// A compact scrubber status label, e.g. "PLAY 42/120".
-inline std::string scrubLabel(const ReplayScrubber& sc) {
-    return (sc.playing() ? "PLAY " : "PAUSE ") + std::to_string(sc.tick()) + "/" +
-           std::to_string(sc.length());
+inline std::string scrubLabel(const ReplayScrubber& scrubber) {
+    const char* mode = scrubber.playing() ? "PLAY " : "PAUSE ";
+    return std::string(mode) + std::to_string(scrubber.tick()) + "/" +
+           std::to_string(scrubber.length());
 }
 
-/// A bottom-center HUD: a progress bar bound to the scrubber plus a status label. Captures
-/// @p sc by reference, so it must not outlive the scrubber.
-inline Hud buildScrubberHud(const ReplayScrubber& sc) {
+// Returned Hud captures scrubber by reference and must not outlive it.
+inline Hud buildScrubberHud(const ReplayScrubber& scrubber) {
     Hud hud;
-    hud.add(hudBar("scrub_bar", HudAnchor::BottomCenter, HudVec2{0.0f, 24.0f}, HudVec2{400.0f, 12.0f},
-                   [&sc]() { return scrubProgress(sc); }));
-    hud.add(hudText("scrub_label", HudAnchor::BottomCenter, HudVec2{0.0f, 44.0f}, HudVec2{400.0f, 16.0f},
-                    [&sc]() { return scrubLabel(sc); }));
+    hud.add(hudBar("scrub_bar", HudAnchor::BottomCenter, {0.0f, 24.0f}, {400.0f, 12.0f},
+                   [&scrubber] { return scrubProgress(scrubber); }));
+    hud.add(hudText("scrub_label", HudAnchor::BottomCenter, {0.0f, 44.0f}, {400.0f, 16.0f},
+                    [&scrubber] { return scrubLabel(scrubber); }));
     return hud;
 }
 
-// --- Draw list resolution ----------------------------------------------------
-
-/// A resolved, positioned HUD element ready to draw (renderer-agnostic).
+// Pixel rect uses top-left origin; bar is in [0, 1].
 struct HudDrawItem {
     std::string name;
-    float x{0.0f}, y{0.0f}, w{0.0f}, h{0.0f}; ///< pixel rect (top-left origin).
-    HudWidget widget{HudWidget::Text};
-    float bar{0.0f};                ///< Bar fraction [0,1].
-    std::string text;              ///< Text/Value readout.
-    std::vector<std::string> lines; ///< List contents.
+    float x = 0.0f;
+    float y = 0.0f;
+    float w = 0.0f;
+    float h = 0.0f;
+    HudWidget widget = HudWidget::Text;
+    float bar = 0.0f;
+    std::string text;
+    std::vector<std::string> lines;
 };
 
-/// Resolve a bound Hud into a flat list of positioned draw items for the current screen
-/// size/scale - each element read from its live source, so the draw reflects current state.
 inline std::vector<HudDrawItem> resolveHud(const Hud& hud) {
-    std::vector<HudDrawItem> out;
-    for (const HudElement& e : hud.elements()) {
-        if (!e.visible) continue;
-        const HudVec2 p = hud.positionOf(e);
-        HudDrawItem it;
-        it.name = e.name;
-        it.x = p.x;
-        it.y = p.y;
-        it.w = e.size.x * hud.scale();
-        it.h = e.size.y * hud.scale();
-        it.widget = e.widget;
-        it.bar = e.bar();
-        it.text = e.text();
-        it.lines = e.list();
-        out.push_back(std::move(it));
+    const float scale = hud.scale();
+    std::vector<HudDrawItem> items;
+    items.reserve(hud.count());
+    for (const auto& el : hud.elements()) {
+        if (!el.visible) continue;
+        const HudVec2 origin = hud.positionOf(el);
+        items.push_back(HudDrawItem{
+            el.name,
+            origin.x,
+            origin.y,
+            el.size.x * scale,
+            el.size.y * scale,
+            el.widget,
+            el.bar(),
+            el.text(),
+            el.list(),
+        });
     }
-    return out;
+    return items;
 }
 
-} // namespace game
-} // namespace IKore
+} // namespace IKore::game
