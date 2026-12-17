@@ -1,0 +1,17 @@
+{
+  "name": "charta-ugc-backend",
+  "version": "1.0.0",
+  "description": "Zero-dependency Cloudflare Workers + D1 UGC, leaderboard, weekly challenge, and cloud save backend for Charta (DDL1/DDG1/IKSAVE1 wire formats)",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "test": "node --test test/worker.test.mjs",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:init:local": "wrangler d1 execute charta-ugc --local --file=./schema.sql",
+    "db:init:remote": "wrangler d1 execute charta-ugc --remote --file=./schema.sql"
+  }
+}

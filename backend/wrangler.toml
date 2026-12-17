@@ -1,0 +1,12 @@
+name = "charta-ugc-backend"
+main = "worker.mjs"
+compatibility_date = "2025-01-01"
+
+[vars]
+CORS_ORIGIN = "*"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "charta-ugc"
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "."
