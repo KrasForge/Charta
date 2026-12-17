@@ -1,97 +1,78 @@
 #pragma once
 
-#include "cv/Vectorize.h" // Mask, Polyline, Point
+#include "cv/Vectorize.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <set>
 #include <utility>
 #include <vector>
 
-/**
- * @file Topology.h
- * @brief Rooms, doorways, and a connectivity graph from walls (issue #168).
- *
- * Milestone 16. Derives dungeon topology from the vectorized wall lines (#167):
- *   - Rasterize the walls to a cell grid.
- *   - A doorway is a one-cell gap in a wall line: an open cell with walls on one
- *     opposite pair of sides and open on the other (a 1-wide passage).
- *   - Rooms are the connected components of open cells once doorway cells are
- *     treated as walls, so the two sides of a doorway are distinct rooms. A region
- *     touching the grid border is the "outside".
- *   - Each doorway links the two rooms it separates, forming the connectivity
- *     graph; gaps that do not cleanly join two rooms are flagged as ambiguous.
- *
- * Pure grid logic on the dependency-free Mask (no OpenCV), unit-testable headless.
- * Header-only.
- */
-namespace IKore {
-namespace cv {
+namespace IKore::cv {
 
 struct Room {
-    int id{-1};
-    int area{0};
-    bool isOutside{false};
-    float cx{0.0f};
-    float cy{0.0f};
+    int id = -1;
+    int area = 0;
+    bool isOutside = false;
+    float cx = 0.0f;
+    float cy = 0.0f;
 };
 
 struct Doorway {
-    int x{0};
-    int y{0};
-    int roomA{-1};
-    int roomB{-1};
-    bool toOutside{false};
+    int x = 0;
+    int y = 0;
+    int roomA = -1;
+    int roomB = -1;
+    bool toOutside = false;
 };
 
 struct Topology {
-    int width{0};
-    int height{0};
-    std::vector<int> label; ///< per cell: -1 = wall/doorway, else room id.
+    int width = 0;
+    int height = 0;
+    std::vector<int> label; // -1 = wall or doorway, >= 0 = room id
     std::vector<Room> rooms;
     std::vector<Doorway> doorways;
-    std::vector<std::pair<int, int>> connections; ///< undirected room-id pairs.
-    int ambiguousGaps{0};
+    std::vector<std::pair<int, int>> connections;
+    int ambiguousGaps = 0;
 
-    int labelAt(int x, int y) const {
+    int labelAt(int x, int y) const noexcept {
         if (x < 0 || y < 0 || x >= width || y >= height) return -1;
         return label[static_cast<std::size_t>(y) * width + x];
     }
-    int interiorRoomCount() const {
-        int n = 0;
-        for (const Room& r : rooms) {
-            if (!r.isOutside) ++n;
-        }
-        return n;
+
+    int interiorRoomCount() const noexcept {
+        int count = 0;
+        for (const auto& rm : rooms) count += !rm.isOutside;
+        return count;
     }
-    /// True if a doorway directly links rooms @p a and @p b.
-    bool connected(int a, int b) const {
-        const std::pair<int, int> key{std::min(a, b), std::max(a, b)};
-        for (const std::pair<int, int>& c : connections) {
-            if (c == key) return true;
-        }
-        return false;
+
+    bool connected(int a, int b) const noexcept {
+        const std::pair<int, int> edge{std::min(a, b), std::max(a, b)};
+        return std::find(connections.begin(), connections.end(), edge) != connections.end();
     }
-    /// True if rooms @p a and @p b are linked through any chain of doorways.
+
     bool reachable(int a, int b) const {
         if (a == b) return true;
-        std::vector<std::vector<int>> adj(rooms.size());
-        for (const std::pair<int, int>& c : connections) {
-            adj[static_cast<std::size_t>(c.first)].push_back(c.second);
-            adj[static_cast<std::size_t>(c.second)].push_back(c.first);
+        const int n = static_cast<int>(rooms.size());
+        if (a < 0 || b < 0 || a >= n || b >= n) return false;
+        std::vector<std::vector<int>> graph(rooms.size());
+        for (const auto& [u, v] : connections) {
+            graph[u].push_back(v);
+            graph[v].push_back(u);
         }
-        std::vector<char> seen(rooms.size(), 0);
-        std::vector<int> stack{a};
-        seen[static_cast<std::size_t>(a)] = 1;
-        while (!stack.empty()) {
-            const int cur = stack.back();
-            stack.pop_back();
+        std::vector<std::uint8_t> seen(rooms.size(), 0);
+        std::vector<int> q{a};
+        seen[a] = 1;
+        while (!q.empty()) {
+            const int cur = q.back();
+            q.pop_back();
             if (cur == b) return true;
-            for (int nb : adj[static_cast<std::size_t>(cur)]) {
-                if (!seen[static_cast<std::size_t>(nb)]) {
-                    seen[static_cast<std::size_t>(nb)] = 1;
-                    stack.push_back(nb);
+            for (int nb : graph[cur]) {
+                if (!seen[nb]) {
+                    seen[nb] = 1;
+                    q.push_back(nb);
                 }
             }
         }
@@ -99,138 +80,121 @@ struct Topology {
     }
 };
 
-/// Build the topology from a wall-occupancy grid (1 = wall cell).
 inline Topology buildTopologyFromGrid(const Mask& walls) {
-    const int W = walls.width, H = walls.height;
-    auto isWall = [&](int x, int y) { return walls.get(x, y) != 0; }; // out of bounds -> open
+    const int w = walls.width;
+    const int h = walls.height;
+    const auto solid = [&](int x, int y) noexcept { return walls.get(x, y) != 0; };
 
-    // 1. Doorway cells: a 1-wide gap in a wall line. Block them for segmentation.
-    Mask blocked = walls;
-    std::vector<std::pair<int, int>> doors;
-    for (int y = 0; y < H; ++y) {
-        for (int x = 0; x < W; ++x) {
-            if (isWall(x, y)) continue;
-            const bool nW = isWall(x, y - 1), sW = isWall(x, y + 1);
-            const bool eW = isWall(x + 1, y), wW = isWall(x - 1, y);
-            if ((nW && sW && !eW && !wW) || (eW && wW && !nW && !sW)) {
-                doors.push_back({x, y});
-                blocked.set(x, y, 1);
+    Mask barriers = walls;
+    std::vector<std::pair<int, int>> gaps;
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            if (solid(x, y)) continue;
+            const bool n = solid(x, y - 1);
+            const bool s = solid(x, y + 1);
+            const bool e = solid(x + 1, y);
+            const bool west = solid(x - 1, y);
+            if ((n && s && !e && !west) || (e && west && !n && !s)) {
+                gaps.emplace_back(x, y);
+                barriers.set(x, y, 1);
             }
         }
     }
 
-    // 2. Flood-fill open cells into rooms.
-    Topology t;
-    t.width = W;
-    t.height = H;
-    t.label.assign(static_cast<std::size_t>(W) * H, -1);
-    const int dx4[4] = {1, -1, 0, 0};
-    const int dy4[4] = {0, 0, 1, -1};
+    Topology topo;
+    topo.width = w;
+    topo.height = h;
+    topo.label.assign(static_cast<std::size_t>(w) * h, -1);
+
+    constexpr int kDx[4] = {1, -1, 0, 0};
+    constexpr int kDy[4] = {0, 0, 1, -1};
     std::vector<int> stack;
-    for (int y = 0; y < H; ++y) {
-        for (int x = 0; x < W; ++x) {
-            if (blocked.get(x, y) || t.label[static_cast<std::size_t>(y) * W + x] != -1) continue;
-            const int id = static_cast<int>(t.rooms.size());
-            int area = 0;
-            bool border = false;
-            double sx = 0, sy = 0;
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            const std::size_t idx = static_cast<std::size_t>(y) * w + x;
+            if (barriers.get(x, y) || topo.label[idx] >= 0) continue;
+            const int rid = static_cast<int>(topo.rooms.size());
+            int count = 0;
+            bool touchesEdge = false;
+            double sumX = 0.0, sumY = 0.0;
             stack.clear();
-            stack.push_back(y * W + x);
-            t.label[static_cast<std::size_t>(y) * W + x] = id;
+            stack.push_back(static_cast<int>(idx));
+            topo.label[idx] = rid;
             while (!stack.empty()) {
-                const int cell = stack.back();
+                const int cur = stack.back();
                 stack.pop_back();
-                const int cxx = cell % W, cyy = cell / W;
-                ++area;
-                sx += cxx;
-                sy += cyy;
-                if (cxx == 0 || cyy == 0 || cxx == W - 1 || cyy == H - 1) border = true;
-                for (int i = 0; i < 4; ++i) {
-                    const int ax = cxx + dx4[i], ay = cyy + dy4[i];
-                    if (ax < 0 || ay < 0 || ax >= W || ay >= H) continue;
-                    if (blocked.get(ax, ay)) continue;
-                    if (t.label[static_cast<std::size_t>(ay) * W + ax] != -1) continue;
-                    t.label[static_cast<std::size_t>(ay) * W + ax] = id;
-                    stack.push_back(ay * W + ax);
+                const int cx = cur % w;
+                const int cy = cur / w;
+                ++count;
+                sumX += cx;
+                sumY += cy;
+                if (cx == 0 || cy == 0 || cx + 1 == w || cy + 1 == h) touchesEdge = true;
+                for (int d = 0; d < 4; ++d) {
+                    const int nx = cx + kDx[d];
+                    const int ny = cy + kDy[d];
+                    if (nx < 0 || ny < 0 || nx >= w || ny >= h || barriers.get(nx, ny)) continue;
+                    const std::size_t nIdx = static_cast<std::size_t>(ny) * w + nx;
+                    if (topo.label[nIdx] >= 0) continue;
+                    topo.label[nIdx] = rid;
+                    stack.push_back(static_cast<int>(nIdx));
                 }
             }
-            Room r;
-            r.id = id;
-            r.area = area;
-            r.isOutside = border;
-            r.cx = static_cast<float>(sx / area);
-            r.cy = static_cast<float>(sy / area);
-            t.rooms.push_back(r);
+            topo.rooms.push_back(
+                Room{rid, count, touchesEdge, static_cast<float>(sumX / count), static_cast<float>(sumY / count)});
         }
     }
 
-    // 3. Link the rooms on either side of each doorway.
-    std::set<std::pair<int, int>> conn;
-    for (const std::pair<int, int>& d : doors) {
-        const int x = d.first, y = d.second;
-        const bool nW = isWall(x, y - 1), sW = isWall(x, y + 1);
-        int a, b;
-        if (nW && sW) { // vertical wall, gap opens east-west
-            a = t.labelAt(x - 1, y);
-            b = t.labelAt(x + 1, y);
-        } else { // horizontal wall, gap opens north-south
-            a = t.labelAt(x, y - 1);
-            b = t.labelAt(x, y + 1);
-        }
+    std::set<std::pair<int, int>> edges;
+    for (const auto& [x, y] : gaps) {
+        const bool vertical = solid(x, y - 1) && solid(x, y + 1);
+        const int a = vertical ? topo.labelAt(x - 1, y) : topo.labelAt(x, y - 1);
+        const int b = vertical ? topo.labelAt(x + 1, y) : topo.labelAt(x, y + 1);
         if (a >= 0 && b >= 0 && a != b) {
-            Doorway door;
-            door.x = x;
-            door.y = y;
-            door.roomA = a;
-            door.roomB = b;
-            door.toOutside = t.rooms[static_cast<std::size_t>(a)].isOutside ||
-                             t.rooms[static_cast<std::size_t>(b)].isOutside;
-            t.doorways.push_back(door);
-            conn.insert({std::min(a, b), std::max(a, b)});
+            const bool ext = topo.rooms[a].isOutside || topo.rooms[b].isOutside;
+            topo.doorways.push_back(Doorway{x, y, a, b, ext});
+            edges.insert(std::minmax(a, b));
         } else {
-            ++t.ambiguousGaps; // gap that does not cleanly join two rooms
+            ++topo.ambiguousGaps;
         }
     }
-    t.connections.assign(conn.begin(), conn.end());
-    return t;
+    topo.connections.assign(edges.begin(), edges.end());
+    return topo;
 }
 
-/// Rasterize wall polylines to a cell grid at @p gridSize, padded by @p pad cells.
 inline Mask rasterizeWalls(const std::vector<Polyline>& walls, float gridSize, int pad = 1) {
-    int maxX = 0, maxY = 0;
-    for (const Polyline& poly : walls) {
-        for (const Point& p : poly) {
-            maxX = std::max(maxX, static_cast<int>(std::lround(p.x / gridSize)));
-            maxY = std::max(maxY, static_cast<int>(std::lround(p.y / gridSize)));
+    int hiX = 0, hiY = 0;
+    for (const auto& poly : walls) {
+        for (const auto& pt : poly) {
+            hiX = std::max(hiX, static_cast<int>(std::lround(pt.x / gridSize)));
+            hiY = std::max(hiY, static_cast<int>(std::lround(pt.y / gridSize)));
         }
     }
-    Mask m(maxX + 1 + 2 * pad, maxY + 1 + 2 * pad);
-    for (const Polyline& poly : walls) {
+    Mask grid(hiX + 1 + 2 * pad, hiY + 1 + 2 * pad);
+    for (const auto& poly : walls) {
         for (std::size_t i = 0; i + 1 < poly.size(); ++i) {
-            int x0 = static_cast<int>(std::lround(poly[i].x / gridSize)) + pad;
-            int y0 = static_cast<int>(std::lround(poly[i].y / gridSize)) + pad;
-            const int x1 = static_cast<int>(std::lround(poly[i + 1].x / gridSize)) + pad;
-            const int y1 = static_cast<int>(std::lround(poly[i + 1].y / gridSize)) + pad;
-            // Bresenham line of wall cells.
-            const int dx = std::abs(x1 - x0), dy = -std::abs(y1 - y0);
-            const int sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
+            int x = static_cast<int>(std::lround(poly[i].x / gridSize)) + pad;
+            int y = static_cast<int>(std::lround(poly[i].y / gridSize)) + pad;
+            const int tx = static_cast<int>(std::lround(poly[i + 1].x / gridSize)) + pad;
+            const int ty = static_cast<int>(std::lround(poly[i + 1].y / gridSize)) + pad;
+            const int dx = std::abs(tx - x);
+            const int dy = -std::abs(ty - y);
+            const int sx = x < tx ? 1 : -1;
+            const int sy = y < ty ? 1 : -1;
             int err = dx + dy;
-            while (true) {
-                m.set(x0, y0, 1);
-                if (x0 == x1 && y0 == y1) break;
+            for (;;) {
+                grid.set(x, y, 1);
+                if (x == tx && y == ty) break;
                 const int e2 = 2 * err;
-                if (e2 >= dy) { err += dy; x0 += sx; }
-                if (e2 <= dx) { err += dx; y0 += sy; }
+                if (e2 >= dy) { err += dy; x += sx; }
+                if (e2 <= dx) { err += dx; y += sy; }
             }
         }
     }
-    return m;
+    return grid;
 }
 
-/// Build the topology directly from vectorized wall polylines.
 inline Topology buildTopology(const std::vector<Polyline>& walls, float gridSize, int pad = 1) {
     return buildTopologyFromGrid(rasterizeWalls(walls, gridSize, pad));
 }
 
-} // namespace cv
-} // namespace IKore
+} // namespace IKore::cv
