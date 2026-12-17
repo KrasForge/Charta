@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Doodlebound Studio — Playable Web Demo</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">D</div>
+          <div class="brand-text">
+            <h1>Doodlebound Studio</h1>
+            <span class="brand-sub">Zero-Install Browser Sandbox · Charta Core</span>
+          </div>
+          <span id="engineBadge" class="pill pill-muted" title="Active simulation engine">JS Engine</span>
+        </div>
+
+        <nav class="mode-tabs" role="tablist" aria-label="Workspace mode">
+          <button id="tabEdit" class="tab-btn active" role="tab" aria-selected="true" data-mode="edit">
+            <span class="tab-dot edit-dot"></span> Draw / Edit
+          </button>
+          <button id="tabPlay" class="tab-btn" role="tab" aria-selected="false" data-mode="play">
+            <span class="tab-dot play-dot"></span> Play
+          </button>
+        </nav>
+
+        <div class="status-cluster">
+          <div id="solvabilityBadge" class="solvability-badge solvable" aria-live="polite">
+            <span class="badge-dot"></span>
+            <span id="solvabilityText">Checking…</span>
+          </div>
+        </div>
+      </header>
+
+      <main class="workspace">
+        <!-- Sidebar: Edit Tools or Play HUD -->
+        <aside class="sidebar">
+          <!-- EDIT PANEL -->
+          <section id="editPanel" class="panel">
+            <div class="panel-group">
+              <h2 class="panel-title">Palette</h2>
+              <div class="tool-grid" id="toolGrid" role="radiogroup" aria-label="Drawing tools">
+                <button class="tool-btn active" data-tool="wall" title="Shortcut: 1">
+                  <span class="swatch swatch-wall"></span>
+                  <span class="tool-label">Wall</span>
+                  <kbd>1</kbd>
+                </button>
+                <button class="tool-btn" data-tool="player" title="Shortcut: 2">
+                  <span class="swatch swatch-player"></span>
+                  <span class="tool-label">Player</span>
+                  <kbd>2</kbd>
+                </button>
+                <button class="tool-btn" data-tool="exit" title="Shortcut: 3">
+                  <span class="swatch swatch-exit"></span>
+                  <span class="tool-label">Exit</span>
+                  <kbd>3</kbd>
+                </button>
+                <button class="tool-btn" data-tool="coin" title="Shortcut: 4">
+                  <span class="swatch swatch-coin"></span>
+                  <span class="tool-label">Coin</span>
+                  <kbd>4</kbd>
+                </button>
+                <button class="tool-btn" data-tool="enemy" title="Shortcut: 5">
+                  <span class="swatch swatch-enemy"></span>
+                  <span class="tool-label">Enemy</span>
+                  <kbd>5</kbd>
+                </button>
+                <button class="tool-btn" data-tool="hazard" title="Shortcut: 6">
+                  <span class="swatch swatch-hazard"></span>
+                  <span class="tool-label">Hazard</span>
+                  <kbd>6</kbd>
+                </button>
+                <button class="tool-btn" data-tool="erase" title="Shortcut: 7 or Right-click">
+                  <span class="swatch swatch-erase"></span>
+                  <span class="tool-label">Eraser</span>
+                  <kbd>7</kbd>
+                </button>
+              </div>
+              <p class="hint">Left-drag to paint · Right-drag to erase.</p>
+            </div>
+
+            <div class="panel-group">
+              <h2 class="panel-title">Canvas Actions</h2>
+              <div class="btn-row">
+                <button id="btnUndo" class="btn" disabled title="Ctrl+Z">↶ Undo</button>
+                <button id="btnRedo" class="btn" disabled title="Ctrl+Y">↷ Redo</button>
+                <button id="btnClear" class="btn btn-danger" title="Clear interior tiles">Clear</button>
+              </div>
+              <label class="toggle-row">
+                <input type="checkbox" id="chkShowPath" checked />
+                <span>Show solver path preview</span>
+              </label>
+            </div>
+
+            <div class="panel-group">
+              <h2 class="panel-title">Samples &amp; Photo Capture</h2>
+              <div class="sample-row">
+                <select id="sampleSelect" class="select-input" aria-label="Sample level"></select>
+                <button id="btnLoadSample" class="btn btn-accent">Load</button>
+              </div>
+              <div class="upload-row">
+                <input type="file" id="photoInput" accept="image/*" hidden />
+                <button id="btnUploadPhoto" class="btn btn-full">
+                  📷 Upload Photo / PNG
+                </button>
+              </div>
+              <p class="hint">
+                Color key: black = walls, green = player, blue = exit, yellow = coins, red = enemies.
+              </p>
+            </div>
+          </section>
+
+          <!-- PLAY PANEL -->
+          <section id="playPanel" class="panel hidden">
+            <div class="panel-group">
+              <h2 class="panel-title">Live Run</h2>
+              <div class="hud-stats">
+                <div class="stat-card">
+                  <span class="stat-label">Coins</span>
+                  <span id="hudCoins" class="stat-value coin-accent">0 / 0</span>
+                </div>
+                <div class="stat-card">
+                  <span class="stat-label">Time</span>
+                  <span id="hudTime" class="stat-value">0.00s</span>
+                </div>
+                <div class="stat-card">
+                  <span class="stat-label">Steps</span>
+                  <span id="hudSteps" class="stat-value">0</span>
+                </div>
+                <div class="stat-card">
+                  <span class="stat-label">Solver Par</span>
+                  <span id="hudPar" class="stat-value">—</span>
+                </div>
+              </div>
+              <div class="btn-row">
+                <button id="btnResetRun" class="btn btn-accent">↻ Reset (R)</button>
+                <button id="btnBackToEdit" class="btn">✎ Edit Level</button>
+              </div>
+            </div>
+
+            <div class="panel-group">
+              <h2 class="panel-title">Controls</h2>
+              <p class="hint">Move with <kbd>WASD</kbd> or <kbd>Arrow Keys</kbd>, or use the D-pad below.</p>
+              <div class="dpad" id="touchDpad" aria-label="On-screen directional pad">
+                <button class="dpad-btn dpad-up" data-dx="0" data-dz="-1" aria-label="Move Up">▲</button>
+                <button class="dpad-btn dpad-left" data-dx="-1" data-dz="0" aria-label="Move Left">◀</button>
+                <div class="dpad-center" aria-hidden="true"></div>
+                <button class="dpad-btn dpad-right" data-dx="1" data-dz="0" aria-label="Move Right">▶</button>
+                <button class="dpad-btn dpad-down" data-dx="0" data-dz="1" aria-label="Move Down">▼</button>
+              </div>
+            </div>
+          </section>
+        </aside>
+
+        <!-- Canvas Stage -->
+        <section class="stage-wrap">
+          <div class="canvas-frame">
+            <canvas id="studioCanvas" width="960" height="720"></canvas>
+
+            <!-- Win / Lose Overlay (Play Mode) -->
+            <div id="playOverlay" class="play-overlay hidden" role="dialog" aria-modal="false">
+              <div class="overlay-card">
+                <div id="overlayIcon" class="overlay-icon">★</div>
+                <h2 id="overlayTitle">Level Cleared!</h2>
+                <p id="overlaySubtitle" class="overlay-sub"></p>
+                <div class="overlay-actions">
+                  <button id="btnOverlayRetry" class="btn btn-accent">Play Again</button>
+                  <button id="btnOverlayEdit" class="btn">Edit Level</button>
+                  <button id="btnOverlayShare" class="btn">Copy Share URL</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="stage-meta">
+            <span id="stageHint">Click or drag on the grid to build your dungeon, then hit Play.</span>
+            <span id="levelStats" class="mono"></span>
+          </div>
+        </section>
+      </main>
+
+      <!-- Share Bar -->
+      <footer class="share-bar">
+        <div class="share-identity">
+          <span class="share-label">Level ID</span>
+          <code id="shareCodePill" class="code-pill">DD-0000000000000</code>
+        </div>
+
+        <div class="share-actions">
+          <button id="btnCopyCode" class="btn">Copy DDL1: Code</button>
+          <button id="btnCopyUrl" class="btn btn-accent">Copy Share URL</button>
+        </div>
+
+        <form id="importForm" class="import-form">
+          <input
+            id="importInput"
+            type="text"
+            class="text-input mono"
+            placeholder="Paste DDL1: share code, #level=... URL, or doodle-level JSON…"
+            autocomplete="off"
+            spellcheck="false"
+          />
+          <button type="submit" class="btn">Import</button>
+        </form>
+      </footer>
+    </div>
+
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+    <script type="module" src="./app.mjs"></script>
+  </body>
+</html>
