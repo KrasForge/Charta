@@ -66,6 +66,12 @@ inline std::string toLevelJson(const LevelSpec& spec) {
     return out;
 }
 
+inline bool hasValidLevelHeader(const std::string& text) {
+    detail::Json root;
+    return detail::parse(text, root) && root.isObj() &&
+           root.at("format").asStr() == "doodle-level" && root.at("version").asNum() == 1.0;
+}
+
 inline bool fromLevelJson(const std::string& text, LevelSpec& out) {
     detail::Json root;
     if (!detail::parse(text, root) || !root.isObj()) return false;

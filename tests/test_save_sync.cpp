@@ -55,9 +55,9 @@ int main() {
         // Hand-author a v1 payload: progress lines carry only stars.
         std::ostringstream v1;
         v1 << "save 1\n";
-        v1 << "profile " << detail::encTok("Grace") << "\n";
-        v1 << "progress " << detail::encTok("w1/l1") << " 3\n";
-        v1 << "setting " << detail::encTok("audio.master") << " " << detail::encTok("1.0") << "\n";
+        v1 << "profile " << base64UrlEncode("Grace") << "\n";
+        v1 << "progress " << base64UrlEncode("w1/l1") << " 3\n";
+        v1 << "setting " << base64UrlEncode("audio.master") << " " << base64UrlEncode("1.0") << "\n";
         v1 << "future_record ignored payload\n"; // forward-compat: unknown record skipped
         const std::string framed = frameSave(v1.str());
 

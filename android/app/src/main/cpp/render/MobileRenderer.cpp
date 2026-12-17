@@ -141,10 +141,7 @@ bool validLevel(const IKore::game::LevelSpec& spec) {
 
 bool parseCheckedLevel(const std::string& json, IKore::game::LevelSpec& spec) {
     if (json.size()>1024*1024) return false;
-    IKore::game::detail::Json root;
-    if (!IKore::game::detail::parse(json,root) || !root.isObj() ||
-        root.at("format").asStr()!="doodle-level" || root.at("version").asNum()!=1.0)
-        return false;
+    if (!IKore::game::hasValidLevelHeader(json)) return false;
     return IKore::game::fromLevelJson(json,spec) && validLevel(spec);
 }
 
@@ -155,7 +152,7 @@ bool reviewSupported(const IKore::game::DungeonGame& game) {
         !game.lockedDoors.empty() || !game.switches.empty() ||
         !game.toggleWalls.empty() || !game.blocks.empty()) return false;
     if (game.coins.size()>6 || game.walls.size()>512) return false;
-    const IKore::game::detail::SolverGrid grid=IKore::game::detail::buildGrid(game,{});
+    const IKore::game::SolverGridSize grid=IKore::game::solverGridSize(game,{});
     return grid.nx>0 && grid.nz>0 &&
            static_cast<std::int64_t>(grid.nx)*grid.nz<=4096;
 }

@@ -91,6 +91,12 @@ inline std::string base32Crockford(std::uint64_t val, int width) {
 
 } // namespace detail
 
+inline std::string base64UrlEncode(const std::string& bytes) { return detail::toBase64Url(bytes); }
+
+inline bool base64UrlDecode(const std::string& text, std::string& bytes) {
+    return detail::fromBase64Url(text, bytes);
+}
+
 inline std::string shareCodeFor(const std::string& levelJson) {
     return "DD-" + detail::encodeCrockford32(detail::shareHash64(levelJson), 13);
 }

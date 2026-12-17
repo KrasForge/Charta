@@ -107,6 +107,20 @@ inline SolverGrid buildGrid(const DungeonGame& g, const SolveOptions& opt) {
     return {gl.minX, gl.minZ, gl.step, gl.cols, gl.rows};
 }
 
+} // namespace detail
+
+struct SolverGridSize {
+    int nx = 0;
+    int nz = 0;
+};
+
+inline SolverGridSize solverGridSize(const DungeonGame& g, const SolveOptions& opt = {}) {
+    const detail::GridLayout gl = detail::makeSolverGrid(g, opt);
+    return {gl.cols, gl.rows};
+}
+
+namespace detail {
+
 inline void tagObjectives(const DungeonGame& g, const GridLayout& gl, const std::vector<std::uint8_t>& open,
                           std::vector<std::uint32_t>& coinMask, std::vector<std::uint8_t>& exitCell) {
     const int nCells = gl.cols * gl.rows;
