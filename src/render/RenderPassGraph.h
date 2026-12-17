@@ -1,107 +1,77 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
-/**
- * @file RenderPassGraph.h
- * @brief Declarative render-pass dependency graph (issue #226, step 1).
- *
- * The first, isolated step of rendering modernization
- * (see `docs/RENDERING_MODERNIZATION.md`): describe the frame as named passes with
- * explicit dependencies (shadow -> gbuffer -> lighting -> post ...), then compute a
- * valid execution order instead of hard-coding the sequence in the renderer. This
- * makes reordering/inserting passes (deferred shading, HDR, extra post) a data
- * change rather than a code change.
- *
- * This header is intentionally standalone - it is not yet wired into the GL
- * renderer, so it cannot regress existing scenes - and it is header-only and
- * dependency-free, so the ordering logic is unit-testable without a GL context.
- * Ordering is deterministic: among passes whose dependencies are all satisfied,
- * the earliest-added one runs first.
- */
-namespace IKore {
-namespace render {
+namespace IKore::render {
 
 class RenderPassGraph {
 public:
-    /// Register a pass by name, with the names of passes that must run before it.
-    /// Duplicate names are ignored (the first registration wins), so insertion
-    /// order - and therefore the deterministic tie-break order - stays stable.
     void addPass(const std::string& name, std::vector<std::string> dependencies = {}) {
-        if (m_index.count(name) != 0) return;
-        m_index.emplace(name, m_passes.size());
-        m_passes.push_back(Pass{name, std::move(dependencies)});
+        if (lookup_.find(name) != lookup_.end()) return;
+        lookup_.emplace(name, nodes_.size());
+        nodes_.push_back(Node{name, std::move(dependencies)});
     }
 
-    bool hasPass(const std::string& name) const { return m_index.count(name) != 0; }
-    std::size_t passCount() const { return m_passes.size(); }
+    bool hasPass(const std::string& name) const { return lookup_.find(name) != lookup_.end(); }
+    std::size_t passCount() const noexcept { return nodes_.size(); }
 
-    /// True if every dependency listed by every pass names a registered pass.
     bool dependenciesResolved() const {
-        for (const Pass& pass : m_passes) {
-            for (const std::string& dep : pass.dependencies) {
-                if (m_index.count(dep) == 0) return false;
+        for (const auto& node : nodes_) {
+            for (const auto& dep : node.deps) {
+                if (lookup_.find(dep) == lookup_.end()) return false;
             }
         }
         return true;
     }
 
-    /**
-     * @brief A topological execution order: every pass appears after all of its
-     *        (registered) dependencies. Dependencies that name an unregistered
-     *        pass impose no constraint. Returns an empty vector if the graph is
-     *        empty or contains a dependency cycle (see hasCycle()).
-     */
+    // Sweeps in insertion order; unregistered dependencies impose no constraint. Empty on cycle.
     std::vector<std::string> order() const {
-        std::vector<bool> done(m_passes.size(), false);
-        std::vector<std::string> result;
-        result.reserve(m_passes.size());
-        std::size_t remaining = m_passes.size();
+        const std::size_t n = nodes_.size();
+        std::vector<std::uint8_t> emitted(n, 0);
+        std::vector<std::string> seq;
+        seq.reserve(n);
 
-        while (remaining > 0) {
-            bool progressed = false;
-            for (std::size_t i = 0; i < m_passes.size(); ++i) {
-                if (done[i] || !ready(i, done)) continue;
-                done[i] = true;
-                result.push_back(m_passes[i].name);
-                --remaining;
-                progressed = true;
+        auto depsSatisfied = [&](const Node& node) {
+            for (const auto& dep : node.deps) {
+                const auto it = lookup_.find(dep);
+                if (it != lookup_.end() && !emitted[it->second]) return false;
             }
-            if (!progressed) return {}; // remaining passes form a cycle
+            return true;
+        };
+
+        while (seq.size() < n) {
+            const std::size_t before = seq.size();
+            for (std::size_t idx = 0; idx < n; ++idx) {
+                if (!emitted[idx] && depsSatisfied(nodes_[idx])) {
+                    emitted[idx] = 1;
+                    seq.push_back(nodes_[idx].name);
+                }
+            }
+            if (seq.size() == before) return {};
         }
-        return result;
+        return seq;
     }
 
-    /// True if the graph contains a dependency cycle.
-    bool hasCycle() const { return !m_passes.empty() && order().empty(); }
+    bool hasCycle() const { return !nodes_.empty() && order().empty(); }
 
-    void clear() {
-        m_passes.clear();
-        m_index.clear();
+    void clear() noexcept {
+        nodes_.clear();
+        lookup_.clear();
     }
 
 private:
-    struct Pass {
+    struct Node {
         std::string name;
-        std::vector<std::string> dependencies;
+        std::vector<std::string> deps;
     };
 
-    // A pass is ready when all its registered dependencies are already done.
-    bool ready(std::size_t i, const std::vector<bool>& done) const {
-        for (const std::string& dep : m_passes[i].dependencies) {
-            auto it = m_index.find(dep);
-            if (it == m_index.end()) continue; // unregistered dep: not a constraint
-            if (!done[it->second]) return false;
-        }
-        return true;
-    }
-
-    std::vector<Pass> m_passes;
-    std::unordered_map<std::string, std::size_t> m_index;
+    std::vector<Node> nodes_;
+    std::unordered_map<std::string, std::size_t> lookup_;
 };
 
-} // namespace render
-} // namespace IKore
+} // namespace IKore::render
