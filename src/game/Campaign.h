@@ -1,180 +1,159 @@
 #pragma once
 
-#include "core/Settings.h" // Settings key/value store (#58)
+#include "core/Settings.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <string>
+#include <utility>
 #include <vector>
 
-/**
- * @file Campaign.h
- * @brief Ordered campaign with unlocks and persistent progress (issue #347).
- *
- * Turns one-off levels into a structured single-player campaign: ordered worlds, each an
- * ordered set of levels, with unlock rules and a per-level best (stars + time). Levels
- * unlock sequentially within a world (clear one to reveal the next); a world unlocks once
- * enough levels of the previous world are cleared (its @c requiredToAdvance, or all levels
- * when 0). Progress persists through the Settings store (#58): save() writes each level's
- * best into a Settings object and load() restores it, so serialize()/loadFromFile() round
- * trips it across sessions.
- *
- * Star values are supplied by the caller (e.g. the star rating in #346), so this core has
- * no dependency on how stars are computed. Header-only, std only, deterministic.
- */
-namespace IKore {
-namespace game {
+namespace IKore::game {
 
 struct CampaignLevel {
-    std::string id;        ///< stable key for persistence (auto-filled "w{w}l{l}" if empty).
-    std::string name;      ///< display name.
-    std::string levelJson; ///< optional level content (may be empty for structure-only).
+    std::string id; // Empty id defaults to "w{world}l{level}" on Campaign construction.
+    std::string name;
+    std::string levelJson;
 };
 
 struct CampaignWorld {
     std::string name;
     std::vector<CampaignLevel> levels;
-    int requiredToAdvance{0}; ///< clears in THIS world needed to unlock the next (0 => all).
+    int requiredToAdvance = 0; // 0 requires clearing all levels in this world.
 };
 
-/// A level's map state for the world-map UI.
 enum class LevelState { Locked, Unlocked, Completed };
 
-/// Best result recorded for one level.
 struct LevelProgress {
-    bool completed{false};
-    int bestStars{0};      ///< 0 = none earned yet.
-    double bestTime{-1.0}; ///< < 0 = no cleared time yet.
+    bool completed = false;
+    int bestStars = 0;
+    double bestTime = -1.0; // Negative indicates no recorded clear time.
 };
 
 class Campaign {
 public:
     Campaign() = default;
-    explicit Campaign(std::vector<CampaignWorld> worlds) : m_worlds(std::move(worlds)) {
-        // Give every level a stable id and a progress slot in a deterministic order.
-        for (std::size_t w = 0; w < m_worlds.size(); ++w) {
-            for (std::size_t l = 0; l < m_worlds[w].levels.size(); ++l) {
-                CampaignLevel& lv = m_worlds[w].levels[l];
-                if (lv.id.empty())
-                    lv.id = "w" + std::to_string(w) + "l" + std::to_string(l);
-                m_progress.push_back(LevelProgress{});
-                m_index.push_back(lv.id);
+
+    explicit Campaign(std::vector<CampaignWorld> worlds) : worlds_(std::move(worlds)) {
+        records_.resize(worlds_.size());
+        for (std::size_t w = 0; w < worlds_.size(); ++w) {
+            auto& lvls = worlds_[w].levels;
+            records_[w].resize(lvls.size());
+            for (std::size_t l = 0; l < lvls.size(); ++l) {
+                if (lvls[l].id.empty()) lvls[l].id = "w" + std::to_string(w) + "l" + std::to_string(l);
             }
         }
     }
 
-    // --- Structure -----------------------------------------------------------------
-    std::size_t worldCount() const { return m_worlds.size(); }
+    std::size_t worldCount() const { return worlds_.size(); }
+
     std::size_t levelCount(std::size_t world) const {
-        return world < m_worlds.size() ? m_worlds[world].levels.size() : 0;
+        return world < worlds_.size() ? worlds_[world].levels.size() : 0;
     }
-    const CampaignWorld& world(std::size_t w) const { return m_worlds.at(w); }
-    const CampaignLevel& level(std::size_t w, std::size_t l) const { return m_worlds.at(w).levels.at(l); }
 
-    // --- Recording -----------------------------------------------------------------
-    /// Record a clear: marks the level completed and keeps the best stars (max) and time
-    /// (min). Out-of-range indices are ignored.
+    const CampaignWorld& world(std::size_t w) const { return worlds_.at(w); }
+
+    const CampaignLevel& level(std::size_t w, std::size_t l) const { return worlds_.at(w).levels.at(l); }
+
     void recordClear(std::size_t world, std::size_t level, int stars, double time) {
-        const int idx = flat(world, level);
-        if (idx < 0) return;
-        LevelProgress& p = m_progress[static_cast<std::size_t>(idx)];
-        p.completed = true;
-        if (stars > p.bestStars) p.bestStars = stars;
-        if (time >= 0.0 && (p.bestTime < 0.0 || time < p.bestTime)) p.bestTime = time;
+        if (!inBounds(world, level)) return;
+        LevelProgress& entry = records_[world][level];
+        entry.completed = true;
+        entry.bestStars = std::max(entry.bestStars, stars);
+        if (time >= 0.0 && (entry.bestTime < 0.0 || time < entry.bestTime)) entry.bestTime = time;
     }
 
-    // --- Queries -------------------------------------------------------------------
     LevelProgress progressOf(std::size_t world, std::size_t level) const {
-        const int idx = flat(world, level);
-        return idx < 0 ? LevelProgress{} : m_progress[static_cast<std::size_t>(idx)];
+        return inBounds(world, level) ? records_[world][level] : LevelProgress{};
     }
+
     bool levelCompleted(std::size_t world, std::size_t level) const {
-        return progressOf(world, level).completed;
+        return inBounds(world, level) && records_[world][level].completed;
     }
-    /// Number of completed levels in a world.
+
     int worldClears(std::size_t world) const {
-        int n = 0;
-        for (std::size_t l = 0; l < levelCount(world); ++l)
-            if (levelCompleted(world, l)) ++n;
-        return n;
+        if (world >= records_.size()) return 0;
+        int cleared = 0;
+        for (const auto& rec : records_[world]) {
+            if (rec.completed) ++cleared;
+        }
+        return cleared;
     }
-    /// A world is unlocked if it is the first, or the previous world has enough clears.
+
     bool worldUnlocked(std::size_t world) const {
-        if (world >= m_worlds.size()) return false;
-        if (world == 0) return true;
-        if (!worldUnlocked(world - 1)) return false;
-        const CampaignWorld& prev = m_worlds[world - 1];
-        const int need = prev.requiredToAdvance > 0 ? prev.requiredToAdvance
-                                                     : static_cast<int>(prev.levels.size());
-        return worldClears(world - 1) >= need;
+        if (world >= worlds_.size()) return false;
+        for (std::size_t prev = 0; prev < world; ++prev) {
+            const int threshold = worlds_[prev].requiredToAdvance > 0
+                                      ? worlds_[prev].requiredToAdvance
+                                      : static_cast<int>(worlds_[prev].levels.size());
+            if (worldClears(prev) < threshold) return false;
+        }
+        return true;
     }
-    /// A level is unlocked if its world is unlocked and it is the first level or the
-    /// previous level in the world is completed.
+
     bool levelUnlocked(std::size_t world, std::size_t level) const {
-        if (level >= levelCount(world) || !worldUnlocked(world)) return false;
-        if (level == 0) return true;
-        return levelCompleted(world, level - 1);
+        if (!inBounds(world, level) || !worldUnlocked(world)) return false;
+        return level == 0 || records_[world][level - 1].completed;
     }
+
     LevelState stateOf(std::size_t world, std::size_t level) const {
         if (levelCompleted(world, level)) return LevelState::Completed;
         if (levelUnlocked(world, level)) return LevelState::Unlocked;
         return LevelState::Locked;
     }
-    /// Total stars earned across the campaign.
+
     int totalStars() const {
-        int n = 0;
-        for (const LevelProgress& p : m_progress) n += p.bestStars;
-        return n;
+        int sum = 0;
+        for (const auto& row : records_) {
+            for (const auto& rec : row) sum += rec.bestStars;
+        }
+        return sum;
     }
 
-    // --- Persistence via the Settings store (#58) ----------------------------------
-    /// Write every level's best into @p s under "campaign.<id>.*" keys.
     void save(Settings& s) const {
-        for (std::size_t i = 0; i < m_index.size(); ++i) {
-            const std::string& id = m_index[i];
-            const LevelProgress& p = m_progress[i];
-            s.setBool(key(id, "done"), p.completed);
-            s.setInt(key(id, "stars"), p.bestStars);
-            s.setFloat(key(id, "time"), static_cast<float>(p.bestTime));
+        for (std::size_t w = 0; w < worlds_.size(); ++w) {
+            for (std::size_t l = 0; l < worlds_[w].levels.size(); ++l) {
+                const std::string base = "campaign." + worlds_[w].levels[l].id + ".";
+                const LevelProgress& rec = records_[w][l];
+                s.setBool(base + "done", rec.completed);
+                s.setInt(base + "stars", rec.bestStars);
+                s.setFloat(base + "time", static_cast<float>(rec.bestTime));
+            }
         }
     }
-    /// Restore every level's best from @p s (missing keys leave a fresh, empty progress).
+
     void load(const Settings& s) {
-        for (std::size_t i = 0; i < m_index.size(); ++i) {
-            const std::string& id = m_index[i];
-            LevelProgress p;
-            p.completed = s.getBool(key(id, "done"), false);
-            p.bestStars = s.getInt(key(id, "stars"), 0);
-            p.bestTime = static_cast<double>(s.getFloat(key(id, "time"), -1.0f));
-            m_progress[i] = p;
+        for (std::size_t w = 0; w < worlds_.size(); ++w) {
+            for (std::size_t l = 0; l < worlds_[w].levels.size(); ++l) {
+                const std::string base = "campaign." + worlds_[w].levels[l].id + ".";
+                records_[w][l] = {
+                    s.getBool(base + "done", false),
+                    s.getInt(base + "stars", 0),
+                    static_cast<double>(s.getFloat(base + "time", -1.0f)),
+                };
+            }
         }
     }
-    /// Convenience: progress as the Settings text form (for a full save-file round trip).
+
     std::string serializeProgress() const {
-        Settings s;
-        save(s);
-        return s.serialize();
+        Settings store;
+        save(store);
+        return store.serialize();
     }
+
     void loadProgress(const std::string& text) {
-        Settings s;
-        s.load(text);
-        load(s);
+        Settings store;
+        store.load(text);
+        load(store);
     }
 
 private:
-    int flat(std::size_t world, std::size_t level) const {
-        if (world >= m_worlds.size() || level >= m_worlds[world].levels.size()) return -1;
-        int idx = 0;
-        for (std::size_t w = 0; w < world; ++w) idx += static_cast<int>(m_worlds[w].levels.size());
-        return idx + static_cast<int>(level);
-    }
-    static std::string key(const std::string& id, const char* field) {
-        return "campaign." + id + "." + field;
+    bool inBounds(std::size_t world, std::size_t level) const noexcept {
+        return world < records_.size() && level < records_[world].size();
     }
 
-    std::vector<CampaignWorld> m_worlds;
-    std::vector<LevelProgress> m_progress; ///< flat, parallel to m_index (deterministic order).
-    std::vector<std::string> m_index;      ///< flat level ids, world-major.
+    std::vector<CampaignWorld> worlds_;
+    std::vector<std::vector<LevelProgress>> records_;
 };
 
-} // namespace game
-} // namespace IKore
+} // namespace IKore::game
