@@ -91,7 +91,7 @@ int main() {
     {
         // Every mechanic at once, driven for a long run.
         DungeonGame all = everyMechanic();
-        detail::SoakLcg rng(9);
+        SoakRng rng(9);
         for (int f = 0; f < 1000 && all.status == GameStatus::Playing; ++f)
             all.update(GameInput{rng.axis(), rng.axis()}, 1.0f / 60.0f);
         CHECK(true); // reaching here without a sanitizer abort is the assertion

@@ -60,19 +60,19 @@ static void testBase64RoundTrip() {
     // Every byte value round-trips.
     std::string bytes;
     for (int i = 0; i < 256; ++i) bytes += static_cast<char>(i);
-    std::string enc = detail::base64Encode(bytes), dec;
-    CHECK(detail::base64Decode(enc, dec));
+    std::string enc = base64UrlEncode(bytes), dec;
+    CHECK(base64UrlDecode(enc, dec));
     CHECK(dec == bytes);
     // Empty and short inputs.
     std::string e;
-    CHECK(detail::base64Decode(detail::base64Encode(""), e) && e.empty());
-    CHECK(detail::base64Decode(detail::base64Encode("A"), e) && e == "A");
-    CHECK(detail::base64Decode(detail::base64Encode("AB"), e) && e == "AB");
+    CHECK(base64UrlDecode(base64UrlEncode(""), e) && e.empty());
+    CHECK(base64UrlDecode(base64UrlEncode("A"), e) && e == "A");
+    CHECK(base64UrlDecode(base64UrlEncode("AB"), e) && e == "AB");
     // A 3-char remainder is valid (decodes to 2 bytes).
-    CHECK(detail::base64Decode("abc", e));
+    CHECK(base64UrlDecode("abc", e));
     // Invalid input rejected.
-    CHECK(!detail::base64Decode("a", e));       // length % 4 == 1 is never valid
-    CHECK(!detail::base64Decode("****", e));    // characters outside the alphabet
+    CHECK(!base64UrlDecode("a", e));       // length % 4 == 1 is never valid
+    CHECK(!base64UrlDecode("****", e));    // characters outside the alphabet
 }
 
 static void testShareRoundTripAndIntegrity() {
@@ -92,7 +92,7 @@ static void testShareRoundTripAndIntegrity() {
     std::string tampered = share;
     tampered[tampered.size() - 3] = (tampered[tampered.size() - 3] == 'A') ? 'B' : 'A';
     CHECK(!decodeShare(tampered).ok);
-    CHECK(!decodeShare("DDL1:DD-0000000000000:" + detail::base64Encode(json)).ok); // wrong code
+    CHECK(!decodeShare("DDL1:DD-0000000000000:" + base64UrlEncode(json)).ok); // wrong code
     CHECK(!decodeShare("XYZ:whatever").ok); // wrong prefix
     CHECK(!decodeShare("").ok);
     CHECK(!decodeShare("DDL1:onlycode").ok); // missing payload separator

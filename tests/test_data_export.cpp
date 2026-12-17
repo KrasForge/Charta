@@ -14,6 +14,7 @@
 #include "core/ecs/Registry.h"
 #include "core/ecs/components/Components.h"
 #include "core/sim/Crowd.h"
+#include "core/Json.h"
 #include "core/sim/DataExport.h"
 #include "world/GeoJsonImporter.h" // reuse its self-contained JSON parser
 #include "world/NavMesh.h"
@@ -98,8 +99,8 @@ static void testJsonRoundTrip() {
 
     // Parse it back with the engine's own JSON parser: it must be a valid array
     // of objects with the right keys and values.
-    world::detail::Json root = world::detail::JsonParser(out.str()).parse();
-    CHECK(root.type == world::detail::Json::Type::Arr);
+    json::Value root = json::parseOrNull(out.str());
+    CHECK(root.type == json::Value::Type::Arr);
     CHECK(root.size() == 2);
     CHECK(root[0].has("tick") && root[0].has("id") && root[0].has("x"));
     CHECK(approx(root[0].at("tick").asNumber(), 0.0));
@@ -114,8 +115,8 @@ static void testJsonRoundTrip() {
     sim::DataExporter ex2;
     ex2.begin(empty, sim::ExportFormat::Json, {"a"});
     ex2.end();
-    world::detail::Json emptyRoot = world::detail::JsonParser(empty.str()).parse();
-    CHECK(emptyRoot.type == world::detail::Json::Type::Arr);
+    json::Value emptyRoot = json::parseOrNull(empty.str());
+    CHECK(emptyRoot.type == json::Value::Type::Arr);
     CHECK(emptyRoot.size() == 0);
 }
 
@@ -178,12 +179,12 @@ static void testCrowdRunProducesParseableData() {
     CHECK(csvMatches);
 
     // --- JSON: a valid array of objects that reproduces the simulation. ---
-    world::detail::Json root = world::detail::JsonParser(jsonOut.str()).parse();
-    CHECK(root.type == world::detail::Json::Type::Arr);
+    json::Value root = json::parseOrNull(jsonOut.str());
+    CHECK(root.type == json::Value::Type::Arr);
     CHECK(root.size() == rows);
     bool jsonMatches = true;
     for (std::size_t r = 0; r < rows && r < root.size(); ++r) {
-        const world::detail::Json& o = root[r];
+        const json::Value& o = root[r];
         if (!o.has("tick") || !o.has("id") || !o.has("x") || !o.has("z")) {
             jsonMatches = false;
             continue;

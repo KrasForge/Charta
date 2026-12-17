@@ -64,6 +64,8 @@ inline DungeonGame makeSoakArena() {
 
 } // namespace detail
 
+using SoakRng = detail::SoakLcg;
+
 inline SoakStats runSoak(const SoakConfig& cfg) {
     SoakStats stats;
     const DungeonGame arena = detail::makeSoakArena();
