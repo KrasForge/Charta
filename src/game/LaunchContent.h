@@ -1,171 +1,137 @@
 #pragma once
 
-#include "game/DungeonGame.h" // SceneDescription, EntitySpawn, DungeonGame, loadGame
-#include "game/Solver.h"      // solve, SolveResult, SolveOptions
+#include "game/DungeonGame.h"
+#include "game/Solver.h"
 
+#include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <string>
 #include <vector>
 
-/**
- * @file LaunchContent.h
- * @brief The launch campaign, seeded catalog, and weekly rotation (issue #371).
- *
- * The delivery machinery (campaign/progress, LevelCatalog #174, WeeklyChallenge #273) shipped
- * empty; this is the actual content. It authors a difficulty-ramped set of levels that
- * exercise the mechanic vocabulary (coins, walls, enemies, keys, switches, hazards, pushable
- * blocks), exposes them as a manifest (id, order, world, par), validates that every level is
- * solvable and carries a solver-computed par (#316), and selects a weekly rotation
- * deterministically from the catalog for a given week.
- *
- * Levels are authored so the solver-verified path (static walls + coins + exit, with blocks
- * pushed) is always clear; keys/switches are reachable pickups and locked doors / toggle
- * walls sit off that path (the solver treats them as closed), so every shipped level passes
- * the fairness gate. Header-only, std only (plus the header-only game / solver).
- */
-namespace IKore {
-namespace game {
+namespace IKore::charta_internal {
+
+struct LaunchWallSpec {
+    float cx, cz, sx, sz;
+};
+
+struct LaunchSpawnSpec {
+    const char* kind;
+    float x, z;
+};
+
+inline game::SceneDescription buildLaunchScene(std::initializer_list<LaunchWallSpec> walls,
+                                               std::initializer_list<LaunchSpawnSpec> spawns) {
+    game::SceneDescription desc;
+    desc.wallBoxes.reserve(walls.size());
+    for (const auto& w : walls) desc.wallBoxes.push_back({{w.cx, 0.0f, w.cz}, {w.sx, 3.0f, w.sz}, 0.0f});
+    desc.spawns.reserve(spawns.size());
+    for (const auto& s : spawns) desc.spawns.push_back({s.kind, {s.x, 0.0f, s.z}, 0.0f});
+    return desc;
+}
+
+} // namespace IKore::charta_internal
+
+namespace IKore::game {
 
 namespace content {
 
-inline void wall(SceneDescription& s, float cx, float cz, float sx, float sz) {
-    world::Box b;
-    b.center = ecs::Vec3{cx, 0.0f, cz};
-    b.size = ecs::Vec3{sx, 3.0f, sz};
-    b.yaw = 0.0f;
-    s.wallBoxes.push_back(b);
-}
-inline void spawn(SceneDescription& s, const char* type, float x, float z) {
-    s.spawns.push_back(EntitySpawn{type, ecs::Vec3{x, 0.0f, z}, 0.0f});
+inline void wall(SceneDescription& scene, float cx, float cz, float sx, float sz) {
+    scene.wallBoxes.push_back({{cx, 0.0f, cz}, {sx, 3.0f, sz}, 0.0f});
 }
 
-// Level 1: the basics - reach the coin, then the exit, in open space.
+inline void spawn(SceneDescription& scene, const char* type, float x, float z) {
+    scene.spawns.push_back({type, {x, 0.0f, z}, 0.0f});
+}
+
 inline SceneDescription level_first_steps() {
-    SceneDescription s;
-    spawn(s, "player", 0, 0);
-    spawn(s, "coin", 3, 0);
-    spawn(s, "exit", 6, 0);
-    return s;
+    return charta_internal::buildLaunchScene(
+        {}, {{"player", 0.0f, 0.0f}, {"coin", 3.0f, 0.0f}, {"exit", 6.0f, 0.0f}});
 }
 
-// Level 2: a walled corridor with a bend and two coins.
 inline SceneDescription level_the_corridor() {
-    SceneDescription s;
-    wall(s, 0, 2, 10, 0.4f);
-    wall(s, 0, -2, 6, 0.4f);
-    wall(s, 4, 0, 0.4f, 4);
-    spawn(s, "player", -3, 0);
-    spawn(s, "coin", 0, 0);
-    spawn(s, "coin", 3, -1);
-    spawn(s, "exit", 3, 1);
-    return s;
+    return charta_internal::buildLaunchScene(
+        {{0.0f, 2.0f, 10.0f, 0.4f}, {0.0f, -2.0f, 6.0f, 0.4f}, {4.0f, 0.0f, 0.4f, 4.0f}},
+        {{"player", -3.0f, 0.0f}, {"coin", 0.0f, 0.0f}, {"coin", 3.0f, -1.0f}, {"exit", 3.0f, 1.0f}});
 }
 
-// Level 3: a chase enemy patrols the open room (does not block the route).
 inline SceneDescription level_the_chase() {
-    SceneDescription s;
-    wall(s, 0, 4, 12, 0.4f);
-    wall(s, 0, -4, 12, 0.4f);
-    spawn(s, "player", -4, 0);
-    spawn(s, "enemy", 4, 3);
-    spawn(s, "coin", 0, 0);
-    spawn(s, "coin", 2, -2);
-    spawn(s, "exit", 5, 0);
-    return s;
+    return charta_internal::buildLaunchScene({{0.0f, 4.0f, 12.0f, 0.4f}, {0.0f, -4.0f, 12.0f, 0.4f}},
+                                             {{"player", -4.0f, 0.0f},
+                                              {"enemy", 4.0f, 3.0f},
+                                              {"coin", 0.0f, 0.0f},
+                                              {"coin", 2.0f, -2.0f},
+                                              {"exit", 5.0f, 0.0f}});
 }
 
-// Level 4: a key + door mechanic. The exit path is open; the locked door guards a side alcove
-// (solver-closed), and the key is a reachable pickup on the way.
 inline SceneDescription level_lock_and_key() {
-    SceneDescription s;
-    wall(s, 0, 3, 12, 0.4f);
-    wall(s, 0, -3, 12, 0.4f);
-    spawn(s, "player", -4, 0);
-    spawn(s, "key@1", -1, 0);
-    spawn(s, "coin", 1, 1);
-    spawn(s, "lock@1", 2, -2); // off the critical path (a side alcove)
-    spawn(s, "exit", 5, 0);
-    return s;
+    return charta_internal::buildLaunchScene({{0.0f, 3.0f, 12.0f, 0.4f}, {0.0f, -3.0f, 12.0f, 0.4f}},
+                                             {{"player", -4.0f, 0.0f},
+                                              {"key@1", -1.0f, 0.0f},
+                                              {"coin", 1.0f, 1.0f},
+                                              {"lock@1", 2.0f, -2.0f},
+                                              {"exit", 5.0f, 0.0f}});
 }
 
-// Level 5: hazards to weave around; a switch pickup and a toggle wall off the route.
 inline SceneDescription level_the_gauntlet() {
-    SceneDescription s;
-    wall(s, 0, 3, 14, 0.4f);
-    wall(s, 0, -3, 14, 0.4f);
-    spawn(s, "player", -5, 0);
-    spawn(s, "hazard", -1, 1);
-    spawn(s, "hazard", 1, -1);
-    spawn(s, "switch@2", 0, 0);
-    spawn(s, "toggle@2", 3, 2);  // off the direct route
-    spawn(s, "coin", 2, 0);
-    spawn(s, "exit", 6, 0);
-    return s;
+    return charta_internal::buildLaunchScene({{0.0f, 3.0f, 14.0f, 0.4f}, {0.0f, -3.0f, 14.0f, 0.4f}},
+                                             {{"player", -5.0f, 0.0f},
+                                              {"hazard", -1.0f, 1.0f},
+                                              {"hazard", 1.0f, -1.0f},
+                                              {"switch@2", 0.0f, 0.0f},
+                                              {"toggle@2", 3.0f, 2.0f},
+                                              {"coin", 2.0f, 0.0f},
+                                              {"exit", 6.0f, 0.0f}});
 }
 
-// Level 6: a pushable block. The exit is reachable and a block sits beside the route (the
-// Sokoban solver confirms it is not stranded).
 inline SceneDescription level_the_push() {
-    SceneDescription s;
-    wall(s, 0, 3, 12, 0.4f);
-    wall(s, 0, -3, 12, 0.4f);
-    wall(s, -6, 0, 0.4f, 6);
-    wall(s, 6, 0, 0.4f, 6);
-    spawn(s, "player", -4, 0);
-    spawn(s, "block", -1, 1);
-    spawn(s, "coin", 2, 0);
-    spawn(s, "exit", 4, -1);
-    return s;
+    return charta_internal::buildLaunchScene(
+        {{0.0f, 3.0f, 12.0f, 0.4f},
+         {0.0f, -3.0f, 12.0f, 0.4f},
+         {-6.0f, 0.0f, 0.4f, 6.0f},
+         {6.0f, 0.0f, 0.4f, 6.0f}},
+        {{"player", -4.0f, 0.0f}, {"block", -1.0f, 1.0f}, {"coin", 2.0f, 0.0f}, {"exit", 4.0f, -1.0f}});
 }
 
-// Level 7: two linked lanes with an optional locked alcove and a moving threat.
 inline SceneDescription level_crossroads() {
-    SceneDescription s;
-    wall(s, 0, 3, 16, 0.4f);
-    wall(s, 0, -3, 16, 0.4f);
-    wall(s, -8, 0, 0.4f, 6);
-    wall(s, 8, 0, 0.4f, 6);
-    spawn(s, "player", -6, 0);
-    spawn(s, "key@3", -4, 1);
-    spawn(s, "coin", -1, -1);
-    spawn(s, "enemy", 1, 2);
-    spawn(s, "lock@3", 3, 2);
-    spawn(s, "coin", 4, -1);
-    spawn(s, "exit", 6, 0);
-    return s;
+    return charta_internal::buildLaunchScene({{0.0f, 3.0f, 16.0f, 0.4f},
+                                              {0.0f, -3.0f, 16.0f, 0.4f},
+                                              {-8.0f, 0.0f, 0.4f, 6.0f},
+                                              {8.0f, 0.0f, 0.4f, 6.0f}},
+                                             {{"player", -6.0f, 0.0f},
+                                              {"key@3", -4.0f, 1.0f},
+                                              {"coin", -1.0f, -1.0f},
+                                              {"enemy", 1.0f, 2.0f},
+                                              {"lock@3", 3.0f, 2.0f},
+                                              {"coin", 4.0f, -1.0f},
+                                              {"exit", 6.0f, 0.0f}});
 }
 
-// Level 8: the finale combines hazards, a switch and a pushable block while
-// keeping the required coin route clear of solver-unsupported toggle state.
 inline SceneDescription level_finale() {
-    SceneDescription s;
-    wall(s, 0, 4, 20, 0.4f);
-    wall(s, 0, -4, 20, 0.4f);
-    wall(s, -10, 0, 0.4f, 8);
-    wall(s, 10, 0, 0.4f, 8);
-    spawn(s, "player", -8, 0);
-    spawn(s, "coin", -4, -1);
-    spawn(s, "hazard", -2, 2);
-    spawn(s, "switch@4", 0, -2);
-    spawn(s, "toggle@4", 2, 3);
-    spawn(s, "block", 2, 1);
-    spawn(s, "coin", 4, -1);
-    spawn(s, "enemy", 5, 2);
-    spawn(s, "exit", 8, 0);
-    return s;
+    return charta_internal::buildLaunchScene({{0.0f, 4.0f, 20.0f, 0.4f},
+                                              {0.0f, -4.0f, 20.0f, 0.4f},
+                                              {-10.0f, 0.0f, 0.4f, 8.0f},
+                                              {10.0f, 0.0f, 0.4f, 8.0f}},
+                                             {{"player", -8.0f, 0.0f},
+                                              {"coin", -4.0f, -1.0f},
+                                              {"hazard", -2.0f, 2.0f},
+                                              {"switch@4", 0.0f, -2.0f},
+                                              {"toggle@4", 2.0f, 3.0f},
+                                              {"block", 2.0f, 1.0f},
+                                              {"coin", 4.0f, -1.0f},
+                                              {"enemy", 5.0f, 2.0f},
+                                              {"exit", 8.0f, 0.0f}});
 }
 
 } // namespace content
 
-/// One shipped level: its id, ordering, world, and a builder for its scene.
 struct ContentLevel {
     std::string id;
     std::string world;
-    int order{0};
-    SceneDescription (*build)(){nullptr};
+    int order = 0;
+    SceneDescription (*build)() = nullptr;
 };
 
-/// The launch manifest, in campaign order.
 inline std::vector<ContentLevel> launchManifest() {
     return {
         {"c1_first_steps", "campaign", 1, &content::level_first_steps},
@@ -179,50 +145,42 @@ inline std::vector<ContentLevel> launchManifest() {
     };
 }
 
-/// Validation result for one level.
 struct ContentCheck {
     std::string id;
-    bool solvable{false};
-    int par{-1};
+    bool solvable = false;
+    int par = -1;
 };
 
-/// Solve every manifest level and record whether it is solvable and its par.
 inline std::vector<ContentCheck> validateContent(const std::vector<ContentLevel>& manifest) {
-    std::vector<ContentCheck> out;
-    out.reserve(manifest.size());
-    for (const ContentLevel& lvl : manifest) {
-        const DungeonGame game = loadGame(lvl.build());
-        const SolveResult sr = solve(game);
-        out.push_back(ContentCheck{lvl.id, sr.solvable, sr.par});
+    std::vector<ContentCheck> results;
+    results.reserve(manifest.size());
+    for (const auto& entry : manifest) {
+        const SolveResult solved = entry.build ? solve(loadGame(entry.build())) : SolveResult{};
+        results.push_back({entry.id, solved.solvable, solved.par});
     }
-    return out;
+    return results;
 }
 
-/// True if every level in @p manifest is solvable with a recorded (non-negative) par.
 inline bool allContentFair(const std::vector<ContentLevel>& manifest) {
-    for (const ContentCheck& c : validateContent(manifest))
-        if (!c.solvable || c.par < 0) return false;
+    for (const auto& check : validateContent(manifest)) {
+        if (!check.solvable || check.par < 0) return false;
+    }
     return true;
 }
 
-// --- Weekly rotation ---------------------------------------------------------
-
-/// Deterministically select @p count level ids from @p manifest for @p weekIndex. Same week
-/// -> same selection on every device; consecutive weeks rotate through the catalog.
 inline std::vector<std::string> weeklyRotation(const std::vector<ContentLevel>& manifest,
                                                std::uint64_t weekIndex, int count) {
-    std::vector<std::string> picks;
-    if (manifest.empty() || count <= 0) return picks;
-    const std::size_t n = manifest.size();
-    // A seeded stride keeps the pick deterministic and spreads it across the catalog.
-    std::uint64_t idx = (weekIndex * 2654435761ULL) % n;
-    const std::uint64_t stride = 1 + (weekIndex * 40503ULL) % (n - 0);
+    std::vector<std::string> selected;
+    if (manifest.empty() || count <= 0) return selected;
+    const auto n = static_cast<std::uint64_t>(manifest.size());
+    std::uint64_t cursor = (weekIndex * 2654435761ULL) % n;
+    const std::uint64_t step = 1 + (weekIndex * 40503ULL) % n;
+    selected.reserve(static_cast<std::size_t>(count));
     for (int i = 0; i < count; ++i) {
-        picks.push_back(manifest[static_cast<std::size_t>(idx)].id);
-        idx = (idx + stride) % n;
+        selected.push_back(manifest[static_cast<std::size_t>(cursor)].id);
+        cursor = (cursor + step) % n;
     }
-    return picks;
+    return selected;
 }
 
-} // namespace game
-} // namespace IKore
+} // namespace IKore::game

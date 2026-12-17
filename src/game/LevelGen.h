@@ -1,159 +1,137 @@
 #pragma once
 
-#include "game/DoodleScene.h" // LevelSpec, Wall, Symbol, convert
-#include "game/Solver.h"      // solve, SolveResult, loadGame
+#include "game/DoodleScene.h"
+#include "game/Solver.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <random>
+#include <utility>
 #include <vector>
 
-/**
- * @file LevelGen.h
- * @brief Solver-as-oracle procedural level generator (issue #348).
- *
- * Generates guaranteed-clearable levels for endless / daily modes by using the Solver
- * (#316) as an oracle: it lays out a bordered grid with random interior wall cells and
- * random player / exit / coin / enemy placements, then keeps a candidate only if solve()
- * proves it clearable (and, optionally, its par falls in a requested window). It retries
- * with a fresh deterministic layout until one passes or the attempt budget runs out.
- *
- * Determinism: a std::mt19937 seeded per (seed, attempt) drives every choice, and only its
- * raw output reduced with %% is used (never std::*_distribution, whose results vary across
- * standard libraries), so the same seed yields the same level on any platform. Difficulty
- * knobs (grid size, coins, enemies, and an explicit par window) shape the result. Walls are
- * emitted as one-cell segments (LevelSpec wallThickness == cell size), so a wall cell is a
- * solid box - the same grid model the Solver walks. Header-only.
- */
-namespace IKore {
-namespace game {
+namespace IKore::game {
 
 struct GenParams {
-    int gridW{12};            ///< interior width in cells.
-    int gridH{9};             ///< interior height in cells.
-    int coins{3};             ///< coin objectives to place.
-    int enemies{0};           ///< enemies to place (dynamic; do not affect static par).
-    float wallDensity{0.15f}; ///< fraction of interior cells turned into wall obstacles.
-    int minPar{-1};           ///< reject solvable levels with par below this (-1 = no bound).
-    int maxPar{-1};           ///< reject solvable levels with par above this (-1 = no bound).
-    float cellWorld{2.0f};    ///< world units per cell.
-    int maxAttempts{300};     ///< layouts to try before giving up.
+    int gridW = 12;
+    int gridH = 9;
+    int coins = 3;
+    int enemies = 0;
+    float wallDensity = 0.15f;
+    int minPar = -1;
+    int maxPar = -1;
+    float cellWorld = 2.0f;
+    int maxAttempts = 300;
 };
 
 struct GenResult {
-    bool ok{false};       ///< a solvable level within the constraints was found.
-    LevelSpec spec;       ///< the generated level (walls + objective symbols).
-    SolveResult solve;    ///< the solver proof (par, reachability, route).
-    int attempts{0};      ///< layouts tried (1-based) to produce this result.
-    unsigned seedUsed{0};
+    bool ok = false;
+    LevelSpec spec;
+    SolveResult solve;
+    int attempts = 0;
+    unsigned seedUsed = 0;
 };
 
 namespace detail {
 
-/// Deterministic RNG: only raw mt19937 output reduced with %% (portable across stdlibs).
-struct GenRng {
-    std::mt19937 g;
-    explicit GenRng(unsigned s) : g(s) {}
-    int nextInt(int n) { return n <= 0 ? 0 : static_cast<int>(g() % static_cast<unsigned>(n)); }
-};
-
-inline unsigned mixSeed(unsigned seed, unsigned attempt) {
-    return seed ^ (0x9E3779B9u * (attempt + 1u));
-}
-
-/// A LevelSpec whose walls fill whole cells: each wall cell is a one-cell-long segment and
-/// wallThickness == cellWorld, so convert() extrudes it into a cellWorld-cubed box.
-inline LevelSpec buildSpec(int gw, int gh, float cw, const std::vector<char>& obstacle,
-                           int playerCell, int exitCell, const std::vector<int>& coinCells,
-                           const std::vector<int>& enemyCells) {
+inline LevelSpec assembleGeneratedSpec(int w, int h, float cell, const std::vector<std::uint8_t>& blocked,
+                                       int startCell, int goalCell, const std::vector<int>& coinCells,
+                                       const std::vector<int>& foeCells) {
     LevelSpec spec;
     spec.wallHeight = 3.0f;
-    spec.wallThickness = cw;
-    auto center = [&](int cx, int cz) { return ecs::Vec3{cx * cw, 0.0f, cz * cw}; };
-    auto addWallCell = [&](int cx, int cz) {
-        const ecs::Vec3 c = center(cx, cz);
-        Wall w;
-        w.polyline = {ecs::Vec3{c.x - cw * 0.5f, 0.0f, c.z}, ecs::Vec3{c.x + cw * 0.5f, 0.0f, c.z}};
-        spec.walls.push_back(w);
+    spec.wallThickness = cell;
+
+    const auto cellMid = [&](int gx, int gz) noexcept {
+        return ecs::Vec3{static_cast<float>(gx) * cell, 0.0f, static_cast<float>(gz) * cell};
     };
-    // Border ring.
-    for (int x = 0; x <= gw + 1; ++x) { addWallCell(x, 0); addWallCell(x, gh + 1); }
-    for (int y = 1; y <= gh; ++y) { addWallCell(0, y); addWallCell(gw + 1, y); }
-    // Interior obstacles.
-    for (int i = 0; i < static_cast<int>(obstacle.size()); ++i)
-        if (obstacle[i]) addWallCell(i % gw + 1, i / gw + 1);
-    // Objectives (interior cell index -> world center).
-    auto interior = [&](int i) { return center(i % gw + 1, i / gw + 1); };
-    spec.symbols.push_back(Symbol{"player", interior(playerCell), 0.0f});
-    spec.symbols.push_back(Symbol{"exit", interior(exitCell), 0.0f});
-    for (int c : coinCells) spec.symbols.push_back(Symbol{"coin", interior(c), 0.0f});
-    for (int c : enemyCells) spec.symbols.push_back(Symbol{"enemy", interior(c), 0.0f});
+    const auto pushBlockWall = [&](int gx, int gz) {
+        const ecs::Vec3 mid = cellMid(gx, gz);
+        spec.walls.push_back(Wall{{{mid.x - cell * 0.5f, 0.0f, mid.z}, {mid.x + cell * 0.5f, 0.0f, mid.z}}});
+    };
+
+    for (int x = 0; x <= w + 1; ++x) {
+        pushBlockWall(x, 0);
+        pushBlockWall(x, h + 1);
+    }
+    for (int z = 1; z <= h; ++z) {
+        pushBlockWall(0, z);
+        pushBlockWall(w + 1, z);
+    }
+    for (int idx = 0; idx < static_cast<int>(blocked.size()); ++idx) {
+        if (blocked[static_cast<std::size_t>(idx)]) pushBlockWall(idx % w + 1, idx / w + 1);
+    }
+
+    const auto interiorPos = [&](int idx) noexcept { return cellMid(idx % w + 1, idx / w + 1); };
+    spec.symbols.push_back({"player", interiorPos(startCell), 0.0f});
+    spec.symbols.push_back({"exit", interiorPos(goalCell), 0.0f});
+    for (int c : coinCells) spec.symbols.push_back({"coin", interiorPos(c), 0.0f});
+    for (int f : foeCells) spec.symbols.push_back({"enemy", interiorPos(f), 0.0f});
     return spec;
 }
 
 } // namespace detail
 
-/**
- * @brief Generate a guaranteed-clearable level for @p seed under @p p.
- *
- * Returns the first layout the Solver proves solvable (all coins reachable and, if a par
- * window is set, par within it). ok is false if none passes within maxAttempts.
- */
-inline GenResult generateLevel(unsigned seed, const GenParams& p = {}) {
-    GenResult res;
-    res.seedUsed = seed;
-    const int gw = std::max(p.gridW, 2), gh = std::max(p.gridH, 2);
-    const float cw = p.cellWorld > 1e-4f ? p.cellWorld : 2.0f;
-    const int interior = gw * gh;
-    const int coins = std::max(0, p.coins);
-    const int enemies = std::max(0, p.enemies);
-    const int needed = 2 + coins + enemies; // player + exit + coins + enemies
-    const int attempts = std::max(1, p.maxAttempts);
+inline GenResult generateLevel(unsigned seed, const GenParams& params = {}) {
+    GenResult out;
+    out.seedUsed = seed;
 
-    for (int attempt = 0; attempt < attempts; ++attempt) {
-        detail::GenRng rng(detail::mixSeed(seed, static_cast<unsigned>(attempt)));
+    const int w = std::max(2, params.gridW);
+    const int h = std::max(2, params.gridH);
+    const float cell = params.cellWorld > 1e-4f ? params.cellWorld : 2.0f;
+    const int area = w * h;
+    const int nCoins = std::max(0, params.coins);
+    const int nEnemies = std::max(0, params.enemies);
+    const int required = 2 + nCoins + nEnemies;
+    const int budget = std::max(1, params.maxAttempts);
 
-        // Interior obstacles (kept clear of the objectives, which are chosen after).
-        int obstacleCount = static_cast<int>(p.wallDensity * static_cast<float>(interior));
-        obstacleCount = std::min(obstacleCount, std::max(0, interior - needed - 2));
-        std::vector<char> obstacle(static_cast<std::size_t>(interior), 0);
-        for (int i = 0; i < obstacleCount; ++i) obstacle[static_cast<std::size_t>(rng.nextInt(interior))] = 1;
-
-        std::vector<int> pool;
-        for (int i = 0; i < interior; ++i)
-            if (!obstacle[static_cast<std::size_t>(i)]) pool.push_back(i);
-        if (static_cast<int>(pool.size()) < needed) continue;
-
-        auto take = [&]() {
-            const int idx = rng.nextInt(static_cast<int>(pool.size()));
-            const int cell = pool[static_cast<std::size_t>(idx)];
-            pool[static_cast<std::size_t>(idx)] = pool.back();
-            pool.pop_back();
-            return cell;
+    for (int trial = 0; trial < budget; ++trial) {
+        std::mt19937 eng(seed ^ (0x9E3779B9u * static_cast<unsigned>(trial + 1)));
+        const auto pickInt = [&](int bound) noexcept {
+            return bound <= 0 ? 0 : static_cast<int>(eng() % static_cast<unsigned>(bound));
         };
-        const int playerCell = take();
-        const int exitCell = take();
-        std::vector<int> coinCells;
-        for (int i = 0; i < coins; ++i) coinCells.push_back(take());
-        std::vector<int> enemyCells;
-        for (int i = 0; i < enemies; ++i) enemyCells.push_back(take());
 
-        LevelSpec spec = detail::buildSpec(gw, gh, cw, obstacle, playerCell, exitCell, coinCells, enemyCells);
-        const SolveResult sr = solve(loadGame(convert(spec)));
-        if (!sr.solvable) continue;
-        if (sr.reachableCoins != coins) continue;
-        if (p.minPar >= 0 && sr.par < p.minPar) continue;
-        if (p.maxPar >= 0 && sr.par > p.maxPar) continue;
+        int wallGoal = static_cast<int>(params.wallDensity * static_cast<float>(area));
+        wallGoal = std::min(wallGoal, std::max(0, area - required - 2));
+        std::vector<std::uint8_t> blocked(static_cast<std::size_t>(area), 0);
+        for (int i = 0; i < wallGoal; ++i) blocked[static_cast<std::size_t>(pickInt(area))] = 1;
 
-        res.ok = true;
-        res.spec = std::move(spec);
-        res.solve = sr;
-        res.attempts = attempt + 1;
-        return res;
+        std::vector<int> open;
+        open.reserve(static_cast<std::size_t>(area));
+        for (int i = 0; i < area; ++i) {
+            if (!blocked[static_cast<std::size_t>(i)]) open.push_back(i);
+        }
+        if (static_cast<int>(open.size()) < required) continue;
+
+        const auto drawOpen = [&]() noexcept {
+            const auto pos = static_cast<std::size_t>(pickInt(static_cast<int>(open.size())));
+            const int chosen = open[pos];
+            open[pos] = open.back();
+            open.pop_back();
+            return chosen;
+        };
+
+        const int startCell = drawOpen();
+        const int goalCell = drawOpen();
+        std::vector<int> coinCells(static_cast<std::size_t>(nCoins));
+        for (int& c : coinCells) c = drawOpen();
+        std::vector<int> foeCells(static_cast<std::size_t>(nEnemies));
+        for (int& f : foeCells) f = drawOpen();
+
+        LevelSpec spec = detail::assembleGeneratedSpec(w, h, cell, blocked, startCell, goalCell, coinCells, foeCells);
+        const SolveResult check = solve(loadGame(convert(spec)));
+        if (!check.solvable || check.reachableCoins != nCoins) continue;
+        if (params.minPar >= 0 && check.par < params.minPar) continue;
+        if (params.maxPar >= 0 && check.par > params.maxPar) continue;
+
+        out.ok = true;
+        out.spec = std::move(spec);
+        out.solve = check;
+        out.attempts = trial + 1;
+        return out;
     }
-    res.attempts = attempts;
-    return res;
+
+    out.attempts = budget;
+    return out;
 }
 
-} // namespace game
-} // namespace IKore
+} // namespace IKore::game
