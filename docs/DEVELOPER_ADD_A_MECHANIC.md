@@ -70,5 +70,5 @@ entries (and a colorblind-safe variant in
 - [ ] Solver treats it correctly; a headless test asserts a fair level stays solvable.
 - [ ] State folded into the rollback digest.
 - [ ] Render color + sound cue.
-- [ ] A `tests/test_*.cpp` covering the rule, registered in `CMakeLists.txt`, green under the
-      headless and sanitizer suites.
+- [ ] A `tests/test_*.cpp` covering the rule (auto-discovered by `CMakeLists.txt` under CTest
+      label `headless`), green under both the headless and ASan/UBSan sanitizer suites.
