@@ -3,128 +3,92 @@
 #include <cmath>
 #include <cstdint>
 
-/**
- * @file Simulation.h
- * @brief Deterministic fixed-step simulation loop (issue #152).
- *
- * Milestone 12 foundation. Provides:
- *   - FixedTimestep: the "fix your timestep" accumulator. A variable-length
- *     render frame is consumed into a whole number of fixed-size simulation
- *     steps, with a leftover used as an interpolation `alpha` - so rendering is
- *     decoupled from the simulation rate and the sim advances in reproducible
- *     fixed increments.
- *   - DeterministicRng: a fully-specified SplitMix64 PRNG (portable integer math)
- *     so the same seed yields the same sequence on every platform.
- *   - Simulation: ties them together with a tick counter and an owned RNG, so the
- *     same seed + the same frame-delta inputs produce identical state across runs.
- *
- * Header-only and dependency-free, so it is unit-tested in isolation; this is the
- * substrate the agent simulation (#153-#155) builds on.
- */
-namespace IKore {
-namespace sim {
+namespace IKore::sim {
 
-/// SplitMix64 - small, fast, fully-specified, portable deterministic PRNG.
 class DeterministicRng {
 public:
-    explicit DeterministicRng(std::uint64_t seedValue = 0) : m_state(seedValue) {}
+    explicit DeterministicRng(std::uint64_t seedVal = 0) : state_(seedVal) {}
 
-    void seed(std::uint64_t seedValue) { m_state = seedValue; }
+    void seed(std::uint64_t seedVal) { state_ = seedVal; }
+    std::uint64_t state() const { return state_; }
+    void setState(std::uint64_t rawState) { state_ = rawState; }
 
-    /// Full internal state - capture/restore it to snapshot the exact stream
-    /// position (e.g. for rewind/replay), not just the original seed.
-    std::uint64_t state() const { return m_state; }
-    void setState(std::uint64_t stateValue) { m_state = stateValue; }
-
+    // SplitMix64 step
     std::uint64_t nextU64() {
-        std::uint64_t z = (m_state += 0x9E3779B97F4A7C15ULL);
-        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
-        z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
-        return z ^ (z >> 31);
+        state_ += 0x9E3779B97F4A7C15ULL;
+        std::uint64_t x = state_;
+        x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ULL;
+        x = (x ^ (x >> 27)) * 0x94D049BB133111EBULL;
+        return x ^ (x >> 31);
     }
 
-    /// Uniform double in [0, 1).
-    double nextDouble() { return static_cast<double>(nextU64() >> 11) * (1.0 / 9007199254740992.0); }
+    double nextDouble() {
+        constexpr double kInv2Pow53 = 1.0 / 9007199254740992.0;
+        return static_cast<double>(nextU64() >> 11) * kInv2Pow53;
+    }
+
     float nextFloat() { return static_cast<float>(nextDouble()); }
 
-    /// Uniform integer in [lo, hi].
     int nextInt(int lo, int hi) {
         if (hi <= lo) return lo;
-        const std::uint64_t range = static_cast<std::uint64_t>(hi - lo) + 1;
-        return lo + static_cast<int>(nextU64() % range);
+        const auto span = static_cast<std::uint64_t>(hi - lo) + 1ULL;
+        return lo + static_cast<int>(nextU64() % span);
     }
 
 private:
-    std::uint64_t m_state;
+    std::uint64_t state_ = 0;
 };
 
-/// Accumulator that turns a variable frame delta into fixed simulation steps.
 struct FixedTimestep {
-    double fixedDelta{1.0 / 60.0}; ///< seconds per simulation step
-    double accumulator{0.0};
-    int maxSteps{8}; ///< cap per frame to avoid the "spiral of death"
+    double fixedDelta = 1.0 / 60.0;
+    double accumulator = 0.0;
+    int maxSteps = 8;
 
-    /// Accumulate @p frameDelta and return how many fixed steps to run now.
-    int stepsFor(double frameDelta) {
+    int stepsFor(double frameDt) {
         if (fixedDelta <= 0.0) return 0;
-        accumulator += frameDelta;
-        int n = 0;
-        while (accumulator >= fixedDelta && n < maxSteps) {
+        accumulator += frameDt;
+        int ran = 0;
+        while (accumulator >= fixedDelta && ran < maxSteps) {
             accumulator -= fixedDelta;
-            ++n;
+            ++ran;
         }
-        if (accumulator >= fixedDelta) {
-            // Hit the cap: drop the excess whole steps (keep only the remainder)
-            // so a long stall doesn't snowball into unbounded catch-up.
-            accumulator = std::fmod(accumulator, fixedDelta);
-        }
-        return n;
+        if (accumulator >= fixedDelta) accumulator = std::fmod(accumulator, fixedDelta);
+        return ran;
     }
 
-    /// Interpolation factor in [0, 1) for rendering between fixed steps.
     double alpha() const { return fixedDelta > 0.0 ? accumulator / fixedDelta : 0.0; }
 };
 
 class Simulation {
 public:
     explicit Simulation(std::uint64_t seed = 0, double fixedDelta = 1.0 / 60.0, int maxSteps = 8)
-        : m_rng(seed) {
-        m_timestep.fixedDelta = fixedDelta;
-        m_timestep.maxSteps = maxSteps;
-    }
+        : clock_{fixedDelta, 0.0, maxSteps}, rng_(seed) {}
 
-    /// Re-seed the RNG and clear tick/accumulator (for repeatable runs).
     void reset(std::uint64_t seed) {
-        m_rng.seed(seed);
-        m_tick = 0;
-        m_timestep.accumulator = 0.0;
+        rng_.seed(seed);
+        tick_ = 0;
+        clock_.accumulator = 0.0;
     }
 
-    /**
-     * @brief Advance the simulation by a render frame of @p frameDelta seconds.
-     *        Runs zero or more fixed steps; @p step is called once per fixed step
-     *        as step(tick, rng). Returns the number of steps run.
-     */
-    template <class StepFn>
-    int advance(double frameDelta, StepFn&& step) {
-        const int steps = m_timestep.stepsFor(frameDelta);
-        for (int i = 0; i < steps; ++i) {
-            step(m_tick, m_rng);
-            ++m_tick;
+    template <typename StepFn>
+    int advance(double frameDt, StepFn&& onStep) {
+        const int count = clock_.stepsFor(frameDt);
+        for (int i = 0; i < count; ++i) {
+            onStep(tick_, rng_);
+            ++tick_;
         }
-        return steps;
+        return count;
     }
 
-    std::uint64_t tick() const { return m_tick; }
-    double fixedDelta() const { return m_timestep.fixedDelta; }
-    double alpha() const { return m_timestep.alpha(); }
-    DeterministicRng& rng() { return m_rng; }
+    std::uint64_t tick() const { return tick_; }
+    double fixedDelta() const { return clock_.fixedDelta; }
+    double alpha() const { return clock_.alpha(); }
+    DeterministicRng& rng() { return rng_; }
 
 private:
-    FixedTimestep m_timestep;
-    DeterministicRng m_rng;
-    std::uint64_t m_tick{0};
+    FixedTimestep clock_;
+    DeterministicRng rng_;
+    std::uint64_t tick_ = 0;
 };
 
-} // namespace sim
-} // namespace IKore
+} // namespace IKore::sim

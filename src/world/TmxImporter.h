@@ -2,38 +2,21 @@
 
 #include "core/ecs/Registry.h"
 #include "core/ecs/components/Components.h"
+#include "world/detail/XmlScan.h"
 
 #include <cctype>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <string>
 #include <vector>
 
-/**
- * @file TmxImporter.h
- * @brief Import a Tiled (.tmx) tilemap into a 3D level (issue #149).
- *
- * Milestone 11 - the second World-from-Data importer. Parses an orthogonal Tiled
- * map: tile layers (CSV-encoded `<data>`) become a grid of 3D tile cells, and
- * object layers become entity spawns at their positions. Tile GIDs are preserved
- * (flip flags masked off) so a game can map each GID to a prefab; object name /
- * type / gid are preserved so spawns can be resolved to game objects.
- *
- * Tiled is 2D in pixels (x right, y down); this maps onto the world XZ plane
- * (x -> x, y -> z), tiles extruded up +Y. Output is renderer-agnostic;
- * emitToRegistry() creates one ecs entity per tile and per object with a
- * Transform (scale = cell/object size, position = world center).
- *
- * Supports CSV tile data (the common Tiled default). Base64/compressed layers are
- * skipped. Pure std + the header-only ECS, so it is unit-tested in isolation;
- * resolving GIDs to real prefab meshes and rendering them is the follow-on.
- */
-namespace IKore {
-namespace world {
+namespace IKore::world {
 
 struct TileInstance {
-    std::uint32_t gid{0};   // Tiled global tile id (flip flags removed)
-    int col{0}, row{0};     // grid coordinates
+    std::uint32_t gid = 0;
+    int col = 0;
+    int row = 0;
     ecs::Vec3 center{};
     ecs::Vec3 size{1.0f, 1.0f, 1.0f};
 };
@@ -41,184 +24,131 @@ struct TileInstance {
 struct ObjectInstance {
     std::string name;
     std::string type;
-    std::uint32_t gid{0};   // 0 for shape/point objects
+    std::uint32_t gid = 0;
     ecs::Vec3 center{};
     ecs::Vec3 size{};
 };
 
 struct TileLevel {
-    int width{0}, height{0};       // in tiles
-    int tileWidth{0}, tileHeight{0}; // in pixels
+    int width = 0;
+    int height = 0;
+    int tileWidth = 0;
+    int tileHeight = 0;
     std::vector<TileInstance> tiles;
     std::vector<ObjectInstance> objects;
 };
 
 struct TmxImportOptions {
-    float scale{1.0f};            // pixels -> world units
-    float tileWorldHeight{1.0f};  // extrusion height of a tile cell
+    float scale = 1.0f;
+    float tileWorldHeight = 1.0f;
 };
 
-namespace detail {
-
-inline std::string attr(const std::string& attrs, const std::string& name) {
-    std::size_t pos = 0;
-    while ((pos = attrs.find(name, pos)) != std::string::npos) {
-        const bool boundaryBefore = (pos == 0) || std::isspace(static_cast<unsigned char>(attrs[pos - 1]));
-        std::size_t eq = pos + name.size();
-        while (eq < attrs.size() && std::isspace(static_cast<unsigned char>(attrs[eq]))) ++eq;
-        if (boundaryBefore && eq < attrs.size() && attrs[eq] == '=') {
-            std::size_t q = eq + 1;
-            while (q < attrs.size() && std::isspace(static_cast<unsigned char>(attrs[q]))) ++q;
-            if (q < attrs.size() && (attrs[q] == '"' || attrs[q] == '\'')) {
-                const char quote = attrs[q];
-                const std::size_t start = q + 1;
-                const std::size_t end = attrs.find(quote, start);
-                if (end != std::string::npos) return attrs.substr(start, end - start);
-            }
-        }
-        pos += name.size();
-    }
-    return std::string();
-}
-
-inline int toInt(const std::string& s, int fallback = 0) {
-    if (s.empty()) return fallback;
-    return static_cast<int>(std::strtol(s.c_str(), nullptr, 10));
-}
-inline double toDouble(const std::string& s, double fallback = 0.0) {
-    if (s.empty()) return fallback;
-    return std::strtod(s.c_str(), nullptr);
-}
-
-// Read the attribute text of the tag starting at `tagStart` ('<'); returns the
-// attrs (between tag name and '>') and sets `posAfterGt` to just past '>'.
-inline std::string readTag(const std::string& xml, std::size_t tagStart, std::size_t& posAfterGt) {
-    const std::size_t gt = xml.find('>', tagStart);
-    if (gt == std::string::npos) {
-        posAfterGt = xml.size();
-        return std::string();
-    }
-    posAfterGt = gt + 1;
-    std::size_t nameEnd = tagStart + 1;
-    while (nameEnd < gt && !std::isspace(static_cast<unsigned char>(xml[nameEnd]))) ++nameEnd;
-    std::string attrs = xml.substr(nameEnd, gt - nameEnd);
-    if (!attrs.empty() && attrs.back() == '/') attrs.pop_back();
-    return attrs;
-}
-
-} // namespace detail
-
 inline TileLevel importString(const std::string& tmx, const TmxImportOptions& options = {}) {
-    using namespace detail;
-    TileLevel level;
+    constexpr std::uint32_t kGidMask = 0x1FFFFFFFu; // strip Tiled flip flags
+    TileLevel lvl;
 
-    // --- map attributes ---
-    std::size_t mapPos = tmx.find("<map");
-    if (mapPos != std::string::npos) {
-        std::size_t after = 0;
-        const std::string a = readTag(tmx, mapPos, after);
-        level.width = toInt(attr(a, "width"));
-        level.height = toInt(attr(a, "height"));
-        level.tileWidth = toInt(attr(a, "tilewidth"));
-        level.tileHeight = toInt(attr(a, "tileheight"));
+    if (const std::size_t mapIdx = tmx.find("<map"); mapIdx != std::string::npos) {
+        std::size_t next = 0;
+        const std::string attrs = detail::xmlTagAttrs(tmx, mapIdx, next);
+        lvl.width = detail::xmlInt(detail::xmlAttr(attrs, "width"));
+        lvl.height = detail::xmlInt(detail::xmlAttr(attrs, "height"));
+        lvl.tileWidth = detail::xmlInt(detail::xmlAttr(attrs, "tilewidth"));
+        lvl.tileHeight = detail::xmlInt(detail::xmlAttr(attrs, "tileheight"));
     }
 
-    const float s = options.scale;
-    const float tw = static_cast<float>(level.tileWidth) * s;
-    const float th = static_cast<float>(level.tileHeight) * s;
-    const float halfTileH = options.tileWorldHeight * 0.5f;
+    const float sc = options.scale;
+    const float cellW = static_cast<float>(lvl.tileWidth) * sc;
+    const float cellH = static_cast<float>(lvl.tileHeight) * sc;
+    const float halfY = options.tileWorldHeight * 0.5f;
 
-    // --- tile layers (CSV) ---
-    std::size_t pos = 0;
-    while ((pos = tmx.find("<layer", pos)) != std::string::npos) {
+    std::size_t cursor = 0;
+    while ((cursor = tmx.find("<layer", cursor)) != std::string::npos) {
         std::size_t afterLayer = 0;
-        const std::string layerAttrs = readTag(tmx, pos, afterLayer);
-        const int lw = toInt(attr(layerAttrs, "width"), level.width);
-
-        const std::size_t dataPos = tmx.find("<data", afterLayer);
-        const std::size_t layerEnd = tmx.find("</layer>", afterLayer);
-        if (dataPos == std::string::npos || (layerEnd != std::string::npos && dataPos > layerEnd)) {
-            pos = afterLayer;
+        const std::string layerAttrs = detail::xmlTagAttrs(tmx, cursor, afterLayer);
+        const int layerW = detail::xmlInt(detail::xmlAttr(layerAttrs, "width"), lvl.width);
+        const std::size_t layerClose = tmx.find("</layer>", afterLayer);
+        const std::size_t dataOpen = tmx.find("<data", afterLayer);
+        if (dataOpen == std::string::npos || (layerClose != std::string::npos && dataOpen > layerClose)) {
+            cursor = afterLayer;
             continue;
         }
         std::size_t afterData = 0;
-        const std::string dataAttrs = readTag(tmx, dataPos, afterData);
-        const std::string encoding = attr(dataAttrs, "encoding");
-        const std::size_t dataEnd = tmx.find("</data>", afterData);
-        if (encoding.find("csv") != std::string::npos && dataEnd != std::string::npos) {
-            const std::string csv = tmx.substr(afterData, dataEnd - afterData);
-            int index = 0;
-            std::size_t i = 0;
-            while (i < csv.size()) {
-                if (!(std::isdigit(static_cast<unsigned char>(csv[i])))) {
-                    ++i;
+        const std::string dataAttrs = detail::xmlTagAttrs(tmx, dataOpen, afterData);
+        const std::size_t dataClose = tmx.find("</data>", afterData);
+        if (detail::xmlAttr(dataAttrs, "encoding").find("csv") != std::string::npos &&
+            dataClose != std::string::npos) {
+            const std::string body = tmx.substr(afterData, dataClose - afterData);
+            int cellIdx = 0;
+            std::size_t k = 0;
+            while (k < body.size()) {
+                if (!std::isdigit(static_cast<unsigned char>(body[k]))) {
+                    ++k;
                     continue;
                 }
-                char* end = nullptr;
-                const unsigned long raw = std::strtoul(csv.c_str() + i, &end, 10);
-                i = static_cast<std::size_t>(end - csv.c_str());
-                const std::uint32_t gid = static_cast<std::uint32_t>(raw) & 0x1FFFFFFFu; // strip flip flags
-                const int col = (lw > 0) ? (index % lw) : 0;
-                const int row = (lw > 0) ? (index / lw) : 0;
-                ++index;
-                if (gid == 0) continue; // empty cell
-                TileInstance tile;
-                tile.gid = gid;
-                tile.col = col;
-                tile.row = row;
-                tile.center = ecs::Vec3{(static_cast<float>(col) + 0.5f) * tw, halfTileH,
-                                        (static_cast<float>(row) + 0.5f) * th};
-                tile.size = ecs::Vec3{tw, options.tileWorldHeight, th};
-                level.tiles.push_back(tile);
+                char* stop = nullptr;
+                const auto raw = std::strtoul(body.c_str() + k, &stop, 10);
+                k = static_cast<std::size_t>(stop - body.c_str());
+                const auto gid = static_cast<std::uint32_t>(raw) & kGidMask;
+                const int col = layerW > 0 ? cellIdx % layerW : 0;
+                const int row = layerW > 0 ? cellIdx / layerW : 0;
+                ++cellIdx;
+                if (gid == 0) continue;
+                lvl.tiles.push_back(TileInstance{
+                    gid,
+                    col,
+                    row,
+                    {(static_cast<float>(col) + 0.5f) * cellW, halfY, (static_cast<float>(row) + 0.5f) * cellH},
+                    {cellW, options.tileWorldHeight, cellH},
+                });
             }
         }
-        pos = (dataEnd == std::string::npos) ? afterData : dataEnd + 7;
+        cursor = dataClose == std::string::npos ? afterData : dataClose + 7;
     }
 
-    // --- object layers: every <object ...> element ---
-    pos = 0;
-    while ((pos = tmx.find("<object", pos)) != std::string::npos) {
-        const std::size_t nameCharPos = pos + 7; // char after "<object"
-        const char nc = (nameCharPos < tmx.size()) ? tmx[nameCharPos] : '\0';
-        if (!(std::isspace(static_cast<unsigned char>(nc)) || nc == '/' || nc == '>')) {
-            pos = nameCharPos; // e.g. "<objectgroup" - not an object element
+    cursor = 0;
+    while ((cursor = tmx.find("<object", cursor)) != std::string::npos) {
+        const std::size_t tail = cursor + 7;
+        const char nextCh = tail < tmx.size() ? tmx[tail] : '\0';
+        if (!std::isspace(static_cast<unsigned char>(nextCh)) && nextCh != '/' && nextCh != '>') {
+            cursor = tail;
             continue;
         }
-        std::size_t after = 0;
-        const std::string a = readTag(tmx, pos, after);
-        pos = after;
+        std::size_t afterObj = 0;
+        const std::string attrs = detail::xmlTagAttrs(tmx, cursor, afterObj);
+        cursor = afterObj;
 
-        const double x = toDouble(attr(a, "x"));
-        const double y = toDouble(attr(a, "y"));
-        const double w = toDouble(attr(a, "width"));
-        const double h = toDouble(attr(a, "height"));
-        ObjectInstance obj;
-        obj.name = attr(a, "name");
-        obj.type = attr(a, "type");
-        obj.gid = static_cast<std::uint32_t>(std::strtoul(attr(a, "gid").c_str(), nullptr, 10)) & 0x1FFFFFFFu;
-        obj.center = ecs::Vec3{static_cast<float>(x + w * 0.5) * s, 0.0f, static_cast<float>(y + h * 0.5) * s};
-        obj.size = ecs::Vec3{static_cast<float>(w) * s, 0.0f, static_cast<float>(h) * s};
-        level.objects.push_back(obj);
+        const double x = detail::xmlDouble(detail::xmlAttr(attrs, "x"));
+        const double y = detail::xmlDouble(detail::xmlAttr(attrs, "y"));
+        const double w = detail::xmlDouble(detail::xmlAttr(attrs, "width"));
+        const double h = detail::xmlDouble(detail::xmlAttr(attrs, "height"));
+        const auto gid =
+            static_cast<std::uint32_t>(std::strtoul(detail::xmlAttr(attrs, "gid").c_str(), nullptr, 10)) &
+            kGidMask;
+        lvl.objects.push_back(ObjectInstance{
+            detail::xmlAttr(attrs, "name"),
+            detail::xmlAttr(attrs, "type"),
+            gid,
+            {static_cast<float>(x + w * 0.5) * sc, 0.0f, static_cast<float>(y + h * 0.5) * sc},
+            {static_cast<float>(w) * sc, 0.0f, static_cast<float>(h) * sc},
+        });
     }
 
-    return level;
+    return lvl;
 }
 
-/// Emit one ecs entity (Transform) per tile and per object. Returns the count.
-inline std::size_t emitToRegistry(const TileLevel& level, ecs::Registry& registry) {
-    std::size_t created = 0;
-    for (const TileInstance& tile : level.tiles) {
-        ecs::Entity e = registry.create();
-        registry.add<ecs::Transform>(e, ecs::Transform{tile.center, ecs::Vec3{}, tile.size});
-        ++created;
+inline std::size_t emitToRegistry(const TileLevel& lvl, ecs::Registry& reg) {
+    std::size_t total = 0;
+    for (const auto& t : lvl.tiles) {
+        const ecs::Entity e = reg.create();
+        reg.add<ecs::Transform>(e, ecs::Transform{t.center, {}, t.size});
+        ++total;
     }
-    for (const ObjectInstance& obj : level.objects) {
-        ecs::Entity e = registry.create();
-        registry.add<ecs::Transform>(e, ecs::Transform{obj.center, ecs::Vec3{}, obj.size});
-        ++created;
+    for (const auto& obj : lvl.objects) {
+        const ecs::Entity e = reg.create();
+        reg.add<ecs::Transform>(e, ecs::Transform{obj.center, {}, obj.size});
+        ++total;
     }
-    return created;
+    return total;
 }
 
-} // namespace world
-} // namespace IKore
+} // namespace IKore::world

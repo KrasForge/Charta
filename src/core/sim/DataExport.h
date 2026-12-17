@@ -1,6 +1,10 @@
 #pragma once
 
+#include "core/detail/MiniJson.h"
+
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <ostream>
@@ -8,34 +12,7 @@
 #include <utility>
 #include <vector>
 
-/**
- * @file DataExport.h
- * @brief Per-tick simulation data export to CSV / JSON (issue #155).
- *
- * Milestone 12. Streams per-tick agent/world state to a structured, parseable
- * file for offline analysis. The exporter writes to any std::ostream (a
- * std::ofstream for a file, or a std::ostringstream in tests), one row per
- * record:
- *   - CSV: a header row of column names, then one comma-separated row per record.
- *   - JSON: a single array of objects, each mapping column name -> value, so the
- *     whole output is one valid JSON document.
- *
- * Values are numeric (the common case for agent state: tick, id, x, y, z, ...).
- * Integral values are written without a decimal point so ids and ticks stay
- * readable; the rest use compact round-trippable formatting.
- *
- * Negligible cost when disabled: a default-constructed exporter (or one never
- * given a stream) is disabled, and record() returns on a single branch before
- * any formatting or allocation. Guard the call site with enabled() to also skip
- * building the row:
- * @code
- *   if (exporter.enabled()) exporter.record({tick, id, x, z});
- * @endcode
- *
- * Header-only and dependency-free, so it is unit-tested in isolation.
- */
-namespace IKore {
-namespace sim {
+namespace IKore::sim {
 
 enum class ExportFormat { Csv, Json };
 
@@ -43,126 +20,76 @@ class DataExporter {
 public:
     DataExporter() = default;
 
-    /// Start streaming to @p out: writes the CSV header or opens the JSON array.
-    void begin(std::ostream& out, ExportFormat format, std::vector<std::string> columns) {
-        m_out = &out;
-        m_format = format;
-        m_columns = std::move(columns);
-        m_rowCount = 0;
-        m_ended = false;
-        if (m_format == ExportFormat::Csv) {
-            writeCsvHeader();
+    void begin(std::ostream& out, ExportFormat fmt, std::vector<std::string> columns) {
+        stream_ = &out;
+        fmt_ = fmt;
+        cols_ = std::move(columns);
+        rows_ = 0;
+        closed_ = false;
+        if (fmt_ == ExportFormat::Csv) {
+            std::string hdr;
+            for (std::size_t i = 0; i < cols_.size(); ++i) {
+                if (i > 0) hdr.push_back(',');
+                hdr += cols_[i];
+            }
+            hdr.push_back('\n');
+            (*stream_) << hdr;
         } else {
-            (*m_out) << "[\n";
+            (*stream_) << "[\n";
         }
     }
 
-    /// True while a stream is attached and end() has not been called.
-    bool enabled() const { return m_out != nullptr && !m_ended; }
-    /// Records written so far.
-    std::size_t rowCount() const { return m_rowCount; }
-    /// Round-trip precision for non-integral values (significant digits).
-    void setPrecision(int significantDigits) {
-        if (significantDigits > 0) m_precision = significantDigits;
+    bool enabled() const { return stream_ != nullptr && !closed_; }
+    std::size_t rowCount() const { return rows_; }
+
+    void setPrecision(int sigDigits) {
+        if (sigDigits > 0) prec_ = sigDigits;
     }
 
-    /**
-     * @brief Append one record. @p values should match the column count.
-     *
-     * No-op on a single branch if disabled - the hot path when export is off.
-     */
-    void record(const std::vector<double>& values) {
+    void record(const std::vector<double>& vals) {
         if (!enabled()) return;
-        if (m_format == ExportFormat::Csv) {
-            writeCsvRow(values);
+        std::string buf;
+        if (fmt_ == ExportFormat::Csv) {
+            for (std::size_t i = 0; i < vals.size(); ++i) {
+                if (i > 0) buf.push_back(',');
+                IKore::charta_internal::appendCompactNum(buf, vals[i], prec_, 9.0e15);
+            }
+            buf.push_back('\n');
         } else {
-            writeJsonRow(values);
+            if (rows_ > 0) buf += ",\n";
+            buf += "  {";
+            const std::size_t n = std::min(cols_.size(), vals.size());
+            for (std::size_t i = 0; i < n; ++i) {
+                if (i > 0) buf += ", ";
+                buf.push_back('"');
+                IKore::charta_internal::appendEscapedJson(buf, cols_[i]);
+                buf += "\":";
+                IKore::charta_internal::appendCompactNum(buf, vals[i], prec_, 9.0e15);
+            }
+            buf.push_back('}');
         }
-        ++m_rowCount;
+        (*stream_) << buf;
+        ++rows_;
     }
 
-    /// Finish: close the JSON array and flush. Safe to call once; no-op if off.
     void end() {
-        if (m_out == nullptr || m_ended) return;
-        if (m_format == ExportFormat::Json) {
-            if (m_rowCount > 0) (*m_out) << "\n";
-            (*m_out) << "]\n";
+        if (stream_ == nullptr || closed_) return;
+        if (fmt_ == ExportFormat::Json) {
+            if (rows_ > 0) (*stream_) << '\n';
+            (*stream_) << "]\n";
         }
-        m_out->flush();
-        m_ended = true;
-        m_out = nullptr;
+        stream_->flush();
+        closed_ = true;
+        stream_ = nullptr;
     }
 
 private:
-    void appendNumber(std::string& out, double v) const {
-        char buf[40];
-        // Integral magnitudes print as plain integers (clean ids/ticks); others
-        // use compact %g at the configured precision.
-        if (std::isfinite(v) && v == std::floor(v) && std::fabs(v) < 9.0e15) {
-            std::snprintf(buf, sizeof(buf), "%lld", static_cast<long long>(v));
-        } else {
-            std::snprintf(buf, sizeof(buf), "%.*g", m_precision, v);
-        }
-        out += buf;
-    }
-
-    static void appendJsonString(std::string& out, const std::string& s) {
-        out += '"';
-        for (char c : s) {
-            switch (c) {
-                case '"': out += "\\\""; break;
-                case '\\': out += "\\\\"; break;
-                case '\n': out += "\\n"; break;
-                case '\t': out += "\\t"; break;
-                case '\r': out += "\\r"; break;
-                default: out += c; break;
-            }
-        }
-        out += '"';
-    }
-
-    void writeCsvHeader() {
-        std::string line;
-        for (std::size_t i = 0; i < m_columns.size(); ++i) {
-            if (i) line += ',';
-            line += m_columns[i]; // column names are caller-controlled identifiers
-        }
-        line += '\n';
-        (*m_out) << line;
-    }
-
-    void writeCsvRow(const std::vector<double>& values) {
-        std::string line;
-        for (std::size_t i = 0; i < values.size(); ++i) {
-            if (i) line += ',';
-            appendNumber(line, values[i]);
-        }
-        line += '\n';
-        (*m_out) << line;
-    }
-
-    void writeJsonRow(const std::vector<double>& values) {
-        std::string line;
-        if (m_rowCount > 0) line += ",\n";
-        line += "  {";
-        const std::size_t n = m_columns.size() < values.size() ? m_columns.size() : values.size();
-        for (std::size_t i = 0; i < n; ++i) {
-            if (i) line += ", ";
-            appendJsonString(line, m_columns[i]);
-            line += ':';
-            appendNumber(line, values[i]);
-        }
-        line += '}';
-        (*m_out) << line;
-    }
-
-    std::ostream* m_out{nullptr};
-    ExportFormat m_format{ExportFormat::Csv};
-    std::vector<std::string> m_columns;
-    std::size_t m_rowCount{0};
-    int m_precision{9};
-    bool m_ended{false};
+    std::ostream* stream_ = nullptr;
+    ExportFormat fmt_ = ExportFormat::Csv;
+    std::vector<std::string> cols_;
+    std::size_t rows_ = 0;
+    int prec_ = 9;
+    bool closed_ = false;
 };
 
-} // namespace sim
-} // namespace IKore
+} // namespace IKore::sim
