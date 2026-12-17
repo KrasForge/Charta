@@ -5,118 +5,79 @@
 #include "core/ecs/Entity.h"
 #include "core/ecs/Registry.h"
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <utility>
 #include <vector>
 
-/**
- * @file View.h
- * @brief Cache-friendly query/iteration API over archetype storage.
- *
- * Milestone 8 (issue #141). A View selects every entity whose archetype contains
- * all of the requested @c Include components (and, optionally, none of the
- * excluded ones) and iterates them archetype-by-archetype, row-by-row, over the
- * contiguous SoA columns. Component pointers are resolved once per archetype, so
- * the inner loop is a straight walk of packed arrays with no per-entity hashing
- * and no virtual dispatch.
- *
- * Usage:
- * @code
- * world.view<Position, Velocity>().each([](Entity e, Position& p, Velocity& v) {
- *     p.x += v.dx;
- * });
- *
- * // Composed include/exclude:
- * world.view<Position>().exclude<Frozen>().each([](Entity, Position& p) { ... });
- * @endcode
- *
- * Iteration order is deterministic: archetypes in creation order, rows in row
- * order.
- */
-namespace IKore {
-namespace ecs {
+namespace IKore::ecs {
 
-template <class... Include>
+template <typename... Include>
 class View {
-    static_assert(sizeof...(Include) >= 1, "A view needs at least one component type");
+    static_assert(sizeof...(Include) > 0, "View requires at least one component type");
 
 public:
-    explicit View(Registry& registry) : m_registry(registry) {}
+    explicit View(Registry& reg) : reg_(reg) {}
 
-    /// Narrow the query to entities that have NONE of @c Exclude. Chainable.
-    template <class... Exclude>
+    template <typename... Exclude>
     View& exclude() {
-        (m_excludes.push_back(componentId<Exclude>()), ...);
+        (excluded_.push_back(componentId<Exclude>()), ...);
         return *this;
     }
 
-    /**
-     * @brief Invoke @p fn(Entity, Include&...) for every matching entity.
-     *
-     * Components are passed by reference, so @p fn may mutate them in place.
-     */
-    template <class Fn>
+    template <typename Fn>
     void each(Fn&& fn) {
-        const ComponentId includeIds[] = {componentId<Include>()...};
-
-        for (const auto& archetypePtr : m_registry.m_archetypes) {
-            Archetype& archetype = *archetypePtr;
-
-            // Resolve the column for each required component once per archetype;
-            // skip the whole archetype if any is missing.
-            Column* columns[sizeof...(Include)];
-            bool matches = true;
-            for (std::size_t i = 0; i < sizeof...(Include); ++i) {
-                const int columnIndex = archetype.columnIndex(includeIds[i]);
-                if (columnIndex < 0) {
-                    matches = false;
+        const std::array<ComponentId, sizeof...(Include)> wanted{componentId<Include>()...};
+        for (const auto& archPtr : reg_.archetypes_) {
+            Archetype& arch = *archPtr;
+            std::array<Column*, sizeof...(Include)> cols{};
+            bool ok = true;
+            for (std::size_t i = 0; i < wanted.size(); ++i) {
+                const int idx = arch.columnIndex(wanted[i]);
+                if (idx < 0) {
+                    ok = false;
                     break;
                 }
-                columns[i] = &archetype.columns[columnIndex];
+                cols[i] = &arch.columns[idx];
             }
-            if (!matches) continue;
-
-            bool excluded = false;
-            for (ComponentId id : m_excludes) {
-                if (archetype.has(id)) {
-                    excluded = true;
+            if (!ok) continue;
+            for (ComponentId ex : excluded_) {
+                if (arch.has(ex)) {
+                    ok = false;
                     break;
                 }
             }
-            if (excluded) continue;
+            if (!ok) continue;
 
-            for (std::size_t row = 0; row < archetype.entities.size(); ++row) {
-                const std::uint32_t index = archetype.entities[row];
-                const Entity entity{index, m_registry.m_records[index].generation};
-                invokeRow(fn, entity, columns, row, std::index_sequence_for<Include...>{});
+            for (std::size_t r = 0; r < arch.entities.size(); ++r) {
+                const std::uint32_t slot = arch.entities[r];
+                dispatch(fn, Entity{slot, reg_.slots_[slot].gen}, cols, r,
+                         std::index_sequence_for<Include...>{});
             }
         }
     }
 
-    /// Number of entities the query matches.
     std::size_t count() {
-        std::size_t total = 0;
-        each([&total](Entity, Include&...) { ++total; });
-        return total;
+        std::size_t n = 0;
+        each([&](Entity, Include&...) { ++n; });
+        return n;
     }
 
 private:
-    template <class Fn, std::size_t... I>
-    static void invokeRow(Fn& fn, Entity entity, Column** columns, std::size_t row,
-                          std::index_sequence<I...>) {
-        fn(entity, *static_cast<Include*>(columns[I]->at(row))...);
+    template <typename Fn, std::size_t... Is>
+    static void dispatch(Fn& fn, Entity e, const std::array<Column*, sizeof...(Include)>& cols,
+                         std::size_t row, std::index_sequence<Is...>) {
+        fn(e, *static_cast<Include*>(cols[Is]->at(row))...);
     }
 
-    Registry& m_registry;
-    std::vector<ComponentId> m_excludes;
+    Registry& reg_;
+    std::vector<ComponentId> excluded_;
 };
 
-// Defined here, now that View is complete (declared in Registry.h).
-template <class... Include>
+template <typename... Include>
 View<Include...> Registry::view() {
     return View<Include...>(*this);
 }
 
-} // namespace ecs
-} // namespace IKore
+} // namespace IKore::ecs
