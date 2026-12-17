@@ -1,146 +1,116 @@
 #pragma once
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
-/**
- * @file LevelCatalog.h
- * @brief UGC: share codes, a browsable feed, and stars (issue #174).
- *
- * Milestone 17 (Mobile & UGC). The headless service core behind user-generated
- * content: publish a map and get a short share code, look a map up by code to
- * play it, award stars, and browse the feed by New / Top / Hot. A backend hosts
- * this in production; the logic is pure data so it is unit-testable off-device.
- *
- * The level payload is opaque to the catalog (the doodle-level JSON produced by
- * the converter library), so publishing and fetching stays decoupled from the
- * game: a fetched entry's JSON loads straight back into a playable level.
- *
- * Timestamps are caller-supplied (no wall clock here) so ordering is
- * deterministic. Header-only, std only.
- */
-namespace IKore {
-namespace game {
+namespace IKore::game {
 
 struct LevelEntry {
     std::string code;
     std::string author;
     std::string title;
-    std::string levelJson; ///< opaque payload (the doodle-level JSON).
-    std::int64_t publishedAt{0};
-    int stars{0};
-    int plays{0};
+    std::string levelJson;
+    std::int64_t publishedAt = 0;
+    int stars = 0;
+    int plays = 0;
 };
 
 class LevelCatalog {
 public:
-    /// Publish a map; returns its unique share code.
-    std::string publish(const std::string& author, const std::string& title,
-                        const std::string& levelJson, std::int64_t publishedAt) {
-        LevelEntry e;
-        e.code = makeCode(m_entries.size());
-        e.author = author;
-        e.title = title;
-        e.levelJson = levelJson;
-        e.publishedAt = publishedAt;
-        m_index[e.code] = m_entries.size();
-        m_entries.push_back(std::move(e));
-        return m_entries.back().code;
+    std::string publish(const std::string& author, const std::string& title, const std::string& levelJson,
+                        std::int64_t publishedAt) {
+        const std::size_t slot = items_.size();
+        std::string id = encodeSeq(slot);
+        byCode_.emplace(id, slot);
+        items_.push_back({id, author, title, levelJson, publishedAt, 0, 0});
+        return id;
     }
 
-    /// Look up a map by its share code (nullptr if unknown).
     const LevelEntry* getByCode(const std::string& code) const {
-        auto it = m_index.find(code);
-        return it == m_index.end() ? nullptr : &m_entries[it->second];
+        const auto it = byCode_.find(code);
+        return it == byCode_.end() ? nullptr : &items_[it->second];
     }
 
-    /// Award a star to a map. Returns false for an unknown code.
     bool star(const std::string& code) {
-        auto it = m_index.find(code);
-        if (it == m_index.end()) return false;
-        ++m_entries[it->second].stars;
+        const auto it = byCode_.find(code);
+        if (it == byCode_.end()) return false;
+        ++items_[it->second].stars;
         return true;
     }
 
-    /// Record that a map was played. Returns false for an unknown code.
     bool recordPlay(const std::string& code) {
-        auto it = m_index.find(code);
-        if (it == m_index.end()) return false;
-        ++m_entries[it->second].plays;
+        const auto it = byCode_.find(code);
+        if (it == byCode_.end()) return false;
+        ++items_[it->second].plays;
         return true;
     }
 
-    std::size_t size() const { return m_entries.size(); }
+    std::size_t size() const { return items_.size(); }
 
-    /// Feed sorted newest first.
     std::vector<LevelEntry> browseNew(std::size_t limit = 50) const {
-        return sorted(limit, [](const LevelEntry& a, const LevelEntry& b) {
-            if (a.publishedAt != b.publishedAt) return a.publishedAt > b.publishedAt;
-            return a.code > b.code;
+        return ranked(limit, [](const LevelEntry& a, const LevelEntry& b) {
+            return a.publishedAt != b.publishedAt ? a.publishedAt > b.publishedAt : a.code > b.code;
         });
     }
 
-    /// Feed sorted by most stars (newest breaks ties).
     std::vector<LevelEntry> browseTop(std::size_t limit = 50) const {
-        return sorted(limit, [](const LevelEntry& a, const LevelEntry& b) {
-            if (a.stars != b.stars) return a.stars > b.stars;
-            return a.publishedAt > b.publishedAt;
+        return ranked(limit, [](const LevelEntry& a, const LevelEntry& b) {
+            return a.stars != b.stars ? a.stars > b.stars : a.publishedAt > b.publishedAt;
         });
     }
 
-    /// Feed sorted by a recency-weighted popularity score relative to @p now.
     std::vector<LevelEntry> browseHot(std::int64_t now, std::size_t limit = 50) const {
-        const auto score = [now](const LevelEntry& e) {
-            const double age = static_cast<double>(now - e.publishedAt);
-            return (e.stars + 1.0) / (std::max(0.0, age) + 2.0);
+        const auto heat = [now](const LevelEntry& e) noexcept {
+            const double age = std::max(0.0, static_cast<double>(now - e.publishedAt));
+            return (static_cast<double>(e.stars) + 1.0) / (age + 2.0);
         };
-        return sorted(limit, [&score](const LevelEntry& a, const LevelEntry& b) {
-            const double sa = score(a), sb = score(b);
-            if (sa != sb) return sa > sb;
-            return a.publishedAt > b.publishedAt;
+        return ranked(limit, [&](const LevelEntry& a, const LevelEntry& b) {
+            const double ha = heat(a);
+            const double hb = heat(b);
+            return ha != hb ? ha > hb : a.publishedAt > b.publishedAt;
         });
     }
 
-    /// The rotating weekly drawing prompt for a given week index.
     static std::string weeklyPrompt(int weekIndex) {
-        static const std::vector<std::string> prompts = {
-            "Draw a castle keep", "Draw a twisting maze", "Draw a haunted manor",
-            "Draw a treasure vault", "Draw a monster lair", "Draw an island fort",
+        static constexpr const char* kPrompts[6] = {
+            "Draw a castle keep",    "Draw a twisting maze", "Draw a haunted manor",
+            "Draw a treasure vault", "Draw a monster lair",  "Draw an island fort",
         };
-        const int n = static_cast<int>(prompts.size());
-        int i = weekIndex % n;
-        if (i < 0) i += n;
-        return prompts[static_cast<std::size_t>(i)];
+        const int idx = ((weekIndex % 6) + 6) % 6;
+        return kPrompts[idx];
     }
 
 private:
-    static std::string makeCode(std::size_t id) {
-        static const char* kDigits = "0123456789abcdefghijklmnopqrstuvwxyz";
-        std::uint64_t v = static_cast<std::uint64_t>(id);
-        std::string s;
-        do {
-            s += kDigits[v % 36];
-            v /= 36;
-        } while (v > 0);
-        while (s.size() < 6) s += '0';
-        std::reverse(s.begin(), s.end());
-        return "DD-" + s;
+    static std::string encodeSeq(std::size_t seq) {
+        static constexpr char kBase36[] = "0123456789abcdefghijklmnopqrstuvwxyz";
+        std::string digits(6, '0');
+        std::uint64_t v = static_cast<std::uint64_t>(seq);
+        for (int pos = 5; pos >= 0; --pos) {
+            digits[static_cast<std::size_t>(pos)] = kBase36[v % 36u];
+            v /= 36u;
+        }
+        while (v > 0) {
+            digits.insert(digits.begin(), kBase36[v % 36u]);
+            v /= 36u;
+        }
+        return "DD-" + digits;
     }
 
-    template <class Less>
-    std::vector<LevelEntry> sorted(std::size_t limit, Less less) const {
-        std::vector<LevelEntry> out = m_entries;
-        std::sort(out.begin(), out.end(), less);
-        if (out.size() > limit) out.resize(limit);
-        return out;
+    template <typename Cmp>
+    std::vector<LevelEntry> ranked(std::size_t limit, Cmp cmp) const {
+        auto copy = items_;
+        std::sort(copy.begin(), copy.end(), cmp);
+        if (copy.size() > limit) copy.resize(limit);
+        return copy;
     }
 
-    std::vector<LevelEntry> m_entries;
-    std::unordered_map<std::string, std::size_t> m_index;
+    std::vector<LevelEntry> items_;
+    std::unordered_map<std::string, std::size_t> byCode_;
 };
 
-} // namespace game
-} // namespace IKore
+} // namespace IKore::game

@@ -1,7 +1,7 @@
 #pragma once
 
-#include "game/DungeonGame.h" // DungeonGame, SceneDescription, EntitySpawn, loadGame, world::Box
-#include "game/Solver.h"      // solve, SolveResult, SolveOptions
+#include "game/DungeonGame.h"
+#include "game/Solver.h"
 
 #include <map>
 #include <set>
@@ -10,226 +10,172 @@
 #include <utility>
 #include <vector>
 
-/**
- * @file LevelEditor.h
- * @brief Headless, command-driven in-engine level editor (issue #363).
- *
- * The engine already turns a drawing into a playable DungeonGame; this is the other
- * direction - authoring a level cell by cell and checking, live, that it is fair. The
- * editor is a pure command layer over a grid model (a set of wall cells and a map of
- * object cells), with snapshot undo/redo, so the same logic drives an on-screen editor
- * and a headless test. game() bakes the current model into a DungeonGame (wall cells
- * become boxes, object cells become spawns) and fairness() runs the solver on it, so an
- * author sees "unsolvable" flip to "solvable" the instant they carve an opening. A level
- * round-trips through serialize()/deserialize() as stable, sorted text.
- *
- * Header-only, std only (plus the header-only game/solver cores).
- */
-namespace IKore {
-namespace game {
+namespace IKore::game {
 
-/// Grid cell coordinate (gx, gz). Objects and walls are keyed by cell.
 using EditorCell = std::pair<int, int>;
 
-/// The full editable model: everything a snapshot needs to capture for undo/redo.
 struct EditorState {
-    float cellWorld{2.0f};                     ///< world units per grid cell.
-    std::set<EditorCell> walls;                ///< occupied wall cells.
-    std::map<EditorCell, std::string> objects; ///< object spawn type per cell (player/exit/coin/...).
+    float cellWorld = 2.0f;
+    std::set<EditorCell> walls;
+    std::map<EditorCell, std::string> objects;
 
-    bool operator==(const EditorState& o) const {
-        return cellWorld == o.cellWorld && walls == o.walls && objects == o.objects;
+    bool operator==(const EditorState& rhs) const {
+        return cellWorld == rhs.cellWorld && walls == rhs.walls && objects == rhs.objects;
     }
 };
 
-/**
- * @brief A command layer over an EditorState with snapshot undo/redo.
- *
- * Every mutator that actually changes the model pushes the pre-change state onto the undo
- * stack and clears the redo stack; a no-op edit (placing a wall that is already there)
- * changes nothing and records nothing, so undo/redo never step over phantom edits.
- */
 class LevelEditor {
 public:
     LevelEditor() = default;
 
-    const EditorState& state() const { return m_state; }
-    float cellWorld() const { return m_state.cellWorld; }
-    void setCellWorld(float w) {
-        if (w == m_state.cellWorld) return;
-        pushUndo();
-        m_state.cellWorld = w;
+    const EditorState& state() const { return current_; }
+    float cellWorld() const { return current_.cellWorld; }
+
+    void setCellWorld(float width) {
+        if (width == current_.cellWorld) return;
+        recordUndo();
+        current_.cellWorld = width;
     }
 
-    // --- Editing commands (return true if the model changed) ------------------
-
     bool placeWall(int gx, int gz) {
-        const EditorCell c{gx, gz};
-        if (m_state.walls.count(c)) return false;
-        pushUndo();
-        m_state.walls.insert(c);
-        // A wall and an object never share a cell: placing a wall clears any object there.
-        m_state.objects.erase(c);
+        const EditorCell cell{gx, gz};
+        if (current_.walls.count(cell) != 0) return false;
+        recordUndo();
+        current_.walls.insert(cell);
+        current_.objects.erase(cell);
         return true;
     }
 
     bool eraseWall(int gx, int gz) {
-        const EditorCell c{gx, gz};
-        if (!m_state.walls.count(c)) return false;
-        pushUndo();
-        m_state.walls.erase(c);
+        const EditorCell cell{gx, gz};
+        if (current_.walls.count(cell) == 0) return false;
+        recordUndo();
+        current_.walls.erase(cell);
         return true;
     }
 
-    /// Place (or retype) an object spawn at a cell. Clears any wall in that cell.
     bool placeObject(int gx, int gz, const std::string& type) {
-        const EditorCell c{gx, gz};
-        auto it = m_state.objects.find(c);
-        if (it != m_state.objects.end() && it->second == type && !m_state.walls.count(c))
+        const EditorCell cell{gx, gz};
+        const auto it = current_.objects.find(cell);
+        if (it != current_.objects.end() && it->second == type && current_.walls.count(cell) == 0) {
             return false;
-        pushUndo();
-        m_state.objects[c] = type;
-        m_state.walls.erase(c);
+        }
+        recordUndo();
+        current_.objects[cell] = type;
+        current_.walls.erase(cell);
         return true;
     }
 
     bool eraseObject(int gx, int gz) {
-        const EditorCell c{gx, gz};
-        if (!m_state.objects.count(c)) return false;
-        pushUndo();
-        m_state.objects.erase(c);
+        const EditorCell cell{gx, gz};
+        if (current_.objects.count(cell) == 0) return false;
+        recordUndo();
+        current_.objects.erase(cell);
         return true;
     }
 
     void clear() {
-        if (m_state.walls.empty() && m_state.objects.empty()) return;
-        pushUndo();
-        m_state.walls.clear();
-        m_state.objects.clear();
+        if (current_.walls.empty() && current_.objects.empty()) return;
+        recordUndo();
+        current_.walls.clear();
+        current_.objects.clear();
     }
 
-    // --- Undo / redo ----------------------------------------------------------
-
-    bool canUndo() const { return !m_undo.empty(); }
-    bool canRedo() const { return !m_redo.empty(); }
+    bool canUndo() const { return !undoStack_.empty(); }
+    bool canRedo() const { return !redoStack_.empty(); }
 
     bool undo() {
-        if (m_undo.empty()) return false;
-        m_redo.push_back(m_state);
-        m_state = m_undo.back();
-        m_undo.pop_back();
+        if (undoStack_.empty()) return false;
+        redoStack_.push_back(std::move(current_));
+        current_ = std::move(undoStack_.back());
+        undoStack_.pop_back();
         return true;
     }
 
     bool redo() {
-        if (m_redo.empty()) return false;
-        m_undo.push_back(m_state);
-        m_state = m_redo.back();
-        m_redo.pop_back();
+        if (redoStack_.empty()) return false;
+        undoStack_.push_back(std::move(current_));
+        current_ = std::move(redoStack_.back());
+        redoStack_.pop_back();
         return true;
     }
 
-    // --- Baking / evaluation --------------------------------------------------
-
-    /// World center of a grid cell.
     ecs::Vec3 cellCenter(int gx, int gz) const {
-        return ecs::Vec3{gx * m_state.cellWorld, 0.0f, gz * m_state.cellWorld};
+        return {static_cast<float>(gx) * current_.cellWorld, 0.0f, static_cast<float>(gz) * current_.cellWorld};
     }
 
-    /// Bake the current model into a playable DungeonGame: wall cells become full-cell
-    /// boxes, object cells become spawns of their type at the cell center.
     SceneDescription scene() const {
-        SceneDescription out;
-        const float s = m_state.cellWorld;
-        for (const EditorCell& w : m_state.walls) {
-            world::Box b;
-            b.center = ecs::Vec3{w.first * s, kWallHeight * 0.5f, w.second * s};
-            b.size = ecs::Vec3{s, kWallHeight, s};
-            b.yaw = 0.0f;
-            out.wallBoxes.push_back(b);
+        SceneDescription desc;
+        const float step = current_.cellWorld;
+        desc.wallBoxes.reserve(current_.walls.size());
+        for (const auto& [gx, gz] : current_.walls) {
+            desc.wallBoxes.push_back({{gx * step, kWallHeight * 0.5f, gz * step}, {step, kWallHeight, step}, 0.0f});
         }
-        for (const auto& kv : m_state.objects)
-            out.spawns.push_back(EntitySpawn{kv.second, cellCenter(kv.first.first, kv.first.second), 0.0f});
-        return out;
+        desc.spawns.reserve(current_.objects.size());
+        for (const auto& [cell, kind] : current_.objects) {
+            desc.spawns.push_back({kind, cellCenter(cell.first, cell.second), 0.0f});
+        }
+        return desc;
     }
 
     DungeonGame game() const { return loadGame(scene()); }
-
-    /// Live fairness: run the solver on the current model.
     SolveResult fairness(const SolveOptions& opt = {}) const { return solve(game(), opt); }
 
-    // --- Serialization (stable, sorted, round-trippable) ----------------------
-
     std::string serialize() const {
-        std::ostringstream out;
-        out << "leveleditor 1\n";
-        out << "cell " << trimFloat(m_state.cellWorld) << "\n";
-        for (const EditorCell& w : m_state.walls) // std::set -> sorted order
-            out << "wall " << w.first << " " << w.second << "\n";
-        for (const auto& kv : m_state.objects) // std::map -> sorted order
-            out << "obj " << kv.first.first << " " << kv.first.second << " " << kv.second << "\n";
-        return out.str();
+        std::ostringstream oss;
+        oss << "leveleditor 1\ncell " << current_.cellWorld << '\n';
+        for (const auto& [gx, gz] : current_.walls) oss << "wall " << gx << ' ' << gz << '\n';
+        for (const auto& [cell, kind] : current_.objects) {
+            oss << "obj " << cell.first << ' ' << cell.second << ' ' << kind << '\n';
+        }
+        return oss.str();
     }
 
-    /// Replace the model with one parsed from @p text. Undo/redo history is preserved,
-    /// with the pre-load state pushed so the load itself is undoable.
     bool load(const std::string& text) {
-        EditorState parsed;
-        parsed.walls.clear();
-        parsed.objects.clear();
-        std::istringstream in(text);
-        std::string tok;
-        while (in >> tok) {
-            if (tok == "leveleditor") {
-                std::string v;
-                in >> v;
-            } else if (tok == "cell") {
-                in >> parsed.cellWorld;
-            } else if (tok == "wall") {
+        EditorState next;
+        std::istringstream iss(text);
+        std::string cmd;
+        while (iss >> cmd) {
+            if (cmd == "leveleditor") {
+                std::string ver;
+                iss >> ver;
+            } else if (cmd == "cell") {
+                iss >> next.cellWorld;
+            } else if (cmd == "wall") {
                 int x = 0, z = 0;
-                in >> x >> z;
-                parsed.walls.insert({x, z});
-            } else if (tok == "obj") {
+                iss >> x >> z;
+                next.walls.insert({x, z});
+            } else if (cmd == "obj") {
                 int x = 0, z = 0;
-                std::string type;
-                in >> x >> z >> type;
-                if (!type.empty()) parsed.objects[{x, z}] = type;
+                std::string kind;
+                iss >> x >> z >> kind;
+                if (!kind.empty()) next.objects[{x, z}] = std::move(kind);
             }
         }
-        pushUndo();
-        m_state = parsed;
+        recordUndo();
+        current_ = std::move(next);
         return true;
     }
 
-    /// Build a fresh editor from serialized text (no history).
     static LevelEditor deserialize(const std::string& text) {
         LevelEditor ed;
         ed.load(text);
-        ed.m_undo.clear();
-        ed.m_redo.clear();
+        ed.undoStack_.clear();
+        ed.redoStack_.clear();
         return ed;
     }
 
 private:
     static constexpr float kWallHeight = 3.0f;
 
-    void pushUndo() {
-        m_undo.push_back(m_state);
-        m_redo.clear();
+    void recordUndo() {
+        undoStack_.push_back(current_);
+        redoStack_.clear();
     }
 
-    /// Compact float text ("2" not "2.000000") that still parses back exactly for the
-    /// simple cell sizes an editor uses.
-    static std::string trimFloat(float v) {
-        std::ostringstream ss;
-        ss << v;
-        return ss.str();
-    }
-
-    EditorState m_state;
-    std::vector<EditorState> m_undo;
-    std::vector<EditorState> m_redo;
+    EditorState current_;
+    std::vector<EditorState> undoStack_;
+    std::vector<EditorState> redoStack_;
 };
 
-} // namespace game
-} // namespace IKore
+} // namespace IKore::game
