@@ -7,47 +7,19 @@
 #include <utility>
 #include <vector>
 
-/**
- * @file EntityInspector.h
- * @brief Entity inspector model: component reflection + selection (issue #56).
- *
- * Milestone 9 (In-Engine Editor & Tooling). The headless, renderer-agnostic core
- * behind the ImGui entity inspector: a small reflection layer that describes a
- * component's editable fields as typed get/set properties, plus a selection model
- * that caches the selected entity's component views so the panel does no per-frame
- * allocation - it rebuilds only when the selection changes (or on refresh()).
- *
- * The core is deliberately ECS-agnostic: it takes a Builder that maps an entity id
- * to its component views, so it can reflect the archetype ECS (see EcsInspector.h)
- * or any other object graph, and is unit-testable without a GL context. Editing a
- * property calls its setter, which writes straight into the live component, so
- * changes apply immediately in the running scene. Header-only, std only (no ImGui,
- * no glm, no ECS types).
- */
 namespace IKore {
 
-/// The value kind a property holds, so the panel can pick the right widget.
 enum class PropertyType { Bool, Int, Float, Float3, String };
 
-/// A glm-free 3-vector for reflecting position/rotation/scale style fields.
 struct Vec3f {
-    float x{0.0f};
-    float y{0.0f};
-    float z{0.0f};
+    float x = 0.0f;
+    float y = 0.0f;
+    float z = 0.0f;
 };
 
-/**
- * @brief One editable field of a component: a name, a type, and typed accessors.
- *
- * Only the getter/setter pair matching @ref type is populated; the others stay
- * empty. The getter reads the live value and the setter writes it straight back,
- * so an edit in the panel is reflected in the running scene on the same frame.
- * The min/max/speed hints drive numeric drag widgets (min == max means unbounded).
- * A plain aggregate; use the prop* helpers to build the common cases.
- */
 struct Property {
     std::string name;
-    PropertyType type{PropertyType::Float};
+    PropertyType type = PropertyType::Float;
 
     std::function<bool()> getBool;
     std::function<void(bool)> setBool;
@@ -60,141 +32,116 @@ struct Property {
     std::function<std::string()> getString;
     std::function<void(std::string)> setString;
 
-    float minValue{0.0f};
-    float maxValue{0.0f};
-    float speed{0.1f};
+    float minValue = 0.0f;
+    float maxValue = 0.0f;
+    float speed = 0.1f;
 };
 
-inline Property propBool(std::string name, std::function<bool()> get, std::function<void(bool)> set) {
-    Property p;
-    p.name = std::move(name);
-    p.type = PropertyType::Bool;
-    p.getBool = std::move(get);
-    p.setBool = std::move(set);
-    return p;
+inline Property propBool(std::string name, std::function<bool()> getter, std::function<void(bool)> setter) {
+    Property prop;
+    prop.name = std::move(name);
+    prop.type = PropertyType::Bool;
+    prop.getBool = std::move(getter);
+    prop.setBool = std::move(setter);
+    return prop;
 }
 
-inline Property propInt(std::string name, std::function<int()> get, std::function<void(int)> set,
+inline Property propInt(std::string name, std::function<int()> getter, std::function<void(int)> setter,
                         float speed = 1.0f, float minValue = 0.0f, float maxValue = 0.0f) {
-    Property p;
-    p.name = std::move(name);
-    p.type = PropertyType::Int;
-    p.getInt = std::move(get);
-    p.setInt = std::move(set);
-    p.speed = speed;
-    p.minValue = minValue;
-    p.maxValue = maxValue;
-    return p;
+    Property prop;
+    prop.name = std::move(name);
+    prop.type = PropertyType::Int;
+    prop.getInt = std::move(getter);
+    prop.setInt = std::move(setter);
+    prop.minValue = minValue;
+    prop.maxValue = maxValue;
+    prop.speed = speed;
+    return prop;
 }
 
-inline Property propFloat(std::string name, std::function<float()> get, std::function<void(float)> set,
+inline Property propFloat(std::string name, std::function<float()> getter, std::function<void(float)> setter,
                           float speed = 0.1f, float minValue = 0.0f, float maxValue = 0.0f) {
-    Property p;
-    p.name = std::move(name);
-    p.type = PropertyType::Float;
-    p.getFloat = std::move(get);
-    p.setFloat = std::move(set);
-    p.speed = speed;
-    p.minValue = minValue;
-    p.maxValue = maxValue;
-    return p;
+    Property prop;
+    prop.name = std::move(name);
+    prop.type = PropertyType::Float;
+    prop.getFloat = std::move(getter);
+    prop.setFloat = std::move(setter);
+    prop.minValue = minValue;
+    prop.maxValue = maxValue;
+    prop.speed = speed;
+    return prop;
 }
 
-inline Property propFloat3(std::string name, std::function<Vec3f()> get, std::function<void(Vec3f)> set,
+inline Property propFloat3(std::string name, std::function<Vec3f()> getter, std::function<void(Vec3f)> setter,
                            float speed = 0.1f) {
-    Property p;
-    p.name = std::move(name);
-    p.type = PropertyType::Float3;
-    p.getVec3 = std::move(get);
-    p.setVec3 = std::move(set);
-    p.speed = speed;
-    return p;
+    Property prop;
+    prop.name = std::move(name);
+    prop.type = PropertyType::Float3;
+    prop.getVec3 = std::move(getter);
+    prop.setVec3 = std::move(setter);
+    prop.speed = speed;
+    return prop;
 }
 
-inline Property propString(std::string name, std::function<std::string()> get,
-                           std::function<void(std::string)> set) {
-    Property p;
-    p.name = std::move(name);
-    p.type = PropertyType::String;
-    p.getString = std::move(get);
-    p.setString = std::move(set);
-    return p;
+inline Property propString(std::string name, std::function<std::string()> getter,
+                           std::function<void(std::string)> setter) {
+    Property prop;
+    prop.name = std::move(name);
+    prop.type = PropertyType::String;
+    prop.getString = std::move(getter);
+    prop.setString = std::move(setter);
+    return prop;
 }
 
-/// A named group of properties, corresponding to one component on an entity.
 struct ComponentView {
     std::string name;
     std::vector<Property> properties;
 };
 
-/**
- * @brief Selection model + cached component reflection for the inspector panel.
- *
- * Point it at a Builder (entity id -> component views), then drive selection from
- * the scene hierarchy (#59) or viewport picking (#57) via select(). The selected
- * entity's component views are built once on selection change and cached, so the
- * panel iterates components() every frame with no rebuild or allocation; call
- * refresh() when the entity's component set changes (e.g. a component is added).
- */
 class EntityInspector {
 public:
     using EntityId = std::uint64_t;
     static constexpr EntityId kNoEntity = ~EntityId{0};
-
-    /// Maps an entity id to the component views to show for it.
     using Builder = std::function<std::vector<ComponentView>(EntityId)>;
 
-    /// Set the reflection source. Rebuilds the current selection, if any.
     void setBuilder(Builder builder) {
-        m_builder = std::move(builder);
-        if (m_hasSelection) rebuild();
+        builder_ = std::move(builder);
+        if (active_) populate();
     }
 
-    /// Select an entity; rebuilds its component views only if the id changed.
     void select(EntityId id) {
-        if (m_hasSelection && id == m_selected) return;
-        m_selected = id;
-        m_hasSelection = true;
-        rebuild();
+        if (active_ && id == target_) return;
+        target_ = id;
+        active_ = true;
+        populate();
     }
 
-    /// Clear the selection and its cached views.
     void deselect() {
-        m_hasSelection = false;
-        m_selected = kNoEntity;
-        m_components.clear();
+        active_ = false;
+        target_ = kNoEntity;
+        cache_.clear();
     }
 
-    /// Force a rebuild of the current selection (e.g. after components change).
     void refresh() {
-        if (m_hasSelection) rebuild();
+        if (active_) populate();
     }
 
-    bool hasSelection() const { return m_hasSelection; }
-    EntityId selected() const { return m_selected; }
-
-    /// The selected entity's component views (empty if nothing is selected).
-    /// Cached: reading this does not allocate or rebuild.
-    const std::vector<ComponentView>& components() const { return m_components; }
-
-    /// How many times the views were rebuilt - for tests asserting the cache holds.
-    std::size_t rebuildCount() const { return m_rebuildCount; }
+    bool hasSelection() const noexcept { return active_; }
+    EntityId selected() const noexcept { return target_; }
+    const std::vector<ComponentView>& components() const noexcept { return cache_; }
+    std::size_t rebuildCount() const noexcept { return builds_; }
 
 private:
-    void rebuild() {
-        if (m_builder && m_hasSelection) {
-            m_components = m_builder(m_selected);
-        } else {
-            m_components.clear();
-        }
-        ++m_rebuildCount;
+    void populate() {
+        cache_ = (builder_ && active_) ? builder_(target_) : std::vector<ComponentView>{};
+        ++builds_;
     }
 
-    Builder m_builder;
-    std::vector<ComponentView> m_components;
-    EntityId m_selected{kNoEntity};
-    bool m_hasSelection{false};
-    std::size_t m_rebuildCount{0};
+    Builder builder_;
+    std::vector<ComponentView> cache_;
+    EntityId target_ = kNoEntity;
+    bool active_ = false;
+    std::size_t builds_ = 0;
 };
 
 } // namespace IKore
