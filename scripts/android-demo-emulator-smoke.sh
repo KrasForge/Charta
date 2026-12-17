@@ -77,12 +77,36 @@ wait_for_app_process() {
     start_attempts=0
     until adb shell pidof "$app_package" > "$1" 2>/dev/null && [ -s "$1" ]; do
         start_attempts=$((start_attempts + 1))
-        if [ "$start_attempts" -ge 30 ]; then
-            echo "$app_package did not start within 30 s; focus: $(focused_window)" >&2
+        if [ "$start_attempts" -ge 15 ]; then
             return 1
         fi
         sleep 1
     done
+}
+
+# On hosted API 29 emulators, a single `am start -W` immediately after force-stop can lose
+# focus to Launcher3 and return LaunchState: UNKNOWN. Retry up to 3 times before failing.
+launch_app_and_wait_pid() {
+    pid_file=$1
+    shift
+    for launch_try in 1 2 3; do
+        dismiss_system_error_dialogs
+        adb shell am start -W "$@" -n "$app_package/.MainActivity" || true
+        if wait_for_app_process "$pid_file"; then
+            return 0
+        fi
+        echo "Launch attempt $launch_try did not start $app_package; focus: $(focused_window)" >&2
+        sleep 2
+    done
+    echo "$app_package did not start after 3 attempts; focus: $(focused_window)" >&2
+    return 1
+}
+
+# Revoke CAMERA from the host before starting instrumentation so API 29 does not kill an
+# in-flight test process when revoking permissions.
+revoke_camera_from_host() {
+    adb shell pm revoke "$app_package" android.permission.CAMERA > /dev/null 2>&1 || true
+    wait_for_app_exit
 }
 
 run_filtered_test() {
@@ -164,11 +188,9 @@ run_filtered_test \
 # fresh task (FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_CLEAR_TASK = 0x10008000). The checkpoint
 # under test lives in SharedPreferences, so neither step touches it.
 adb shell am force-stop "$test_package"
-dismiss_system_error_dialogs
-adb shell am start -W -f 0x10008000 -n com.ikore.doodlebound/.MainActivity
 restore_result_dir="$repo_root/android/app/build/outputs/androidTest-results/process-death-restore"
 mkdir -p "$restore_result_dir"
-wait_for_app_process "$restore_result_dir/pid-before-force-stop.txt"
+launch_app_and_wait_pid "$restore_result_dir/pid-before-force-stop.txt" -f 0x10008000
 test -s "$restore_result_dir/pid-before-force-stop.txt"
 adb shell am force-stop com.ikore.doodlebound
 adb get-state > /dev/null
@@ -183,6 +205,7 @@ run_filtered_test \
     'com.ikore.doodlebound.AcceptanceRecoveryTest#restoreRunCheckpointAfterHostProcessDeath' \
     android/app/build/outputs/androidTest-results/process-death-restore \
     restore
+revoke_camera_from_host
 run_filtered_test \
     'com.ikore.doodlebound.AcceptanceRecoveryTest#deniedCameraPermissionOffersNonCameraFallbacks' \
     android/app/build/outputs/androidTest-results/acceptance-denied-camera \
@@ -192,6 +215,7 @@ run_filtered_test \
     android/app/build/outputs/androidTest-results/acceptance-picker-cancel \
     ''
 
+revoke_camera_from_host
 dismiss_system_error_dialogs
 cd "$repo_root/android"
 ./gradlew --no-daemon :app:connectedDebugAndroidTest

@@ -48,10 +48,13 @@ class AcceptanceRecoveryTest {
             assertTrue("Camera denial did not offer photo selection", activeWindowHasText(instrumentation, "Choose photo"))
             assertTrue("Drawing fallback button could not be activated", clickActiveWindowText(instrumentation, "Draw"))
 
-            scenario.onActivity { activity ->
-                assertNotNull("Drawing fallback did not open the editor", findText(activity.rootView, "Draw your dungeon"))
-                assertNotNull("Drawing fallback did not remain interactive", findButton(activity.rootView, "Review"))
-            }
+            assertTrue(
+                "Drawing fallback did not open the editor",
+                waitForViewCondition(scenario) { activity ->
+                    findText(activity.rootView, "Draw your dungeon") != null &&
+                        findButton(activity.rootView, "Review") != null
+                }
+            )
         }
     }
 
@@ -114,10 +117,15 @@ class AcceptanceRecoveryTest {
     }
 
     private fun revokeCameraPermission(instrumentation: android.app.Instrumentation, context: Context) {
-        val command = instrumentation.uiAutomation.executeShellCommand(
-            "pm revoke ${context.packageName} ${Manifest.permission.CAMERA}"
-        )
-        ParcelFileDescriptor.AutoCloseInputStream(command).bufferedReader().use { it.readText() }
+        // On Android 10 (API 29), invoking `pm revoke` from inside the app's own instrumentation
+        // process triggers ActivityManagerService.killUid and kills the running test even when
+        // CAMERA is already denied. Only invoke `pm revoke` if the permission is currently granted.
+        if (context.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_DENIED) {
+            val command = instrumentation.uiAutomation.executeShellCommand(
+                "pm revoke ${context.packageName} ${Manifest.permission.CAMERA}"
+            )
+            ParcelFileDescriptor.AutoCloseInputStream(command).bufferedReader().use { it.readText() }
+        }
         assertEquals(
             "Camera permission must be denied for this test",
             PackageManager.PERMISSION_DENIED,
@@ -125,11 +133,27 @@ class AcceptanceRecoveryTest {
         )
     }
 
+    private fun waitForViewCondition(
+        scenario: ActivityScenario<MainActivity>,
+        predicate: (MainActivity) -> Boolean
+    ): Boolean {
+        val deadline = SystemClock.elapsedRealtime() + 10_000
+        while (SystemClock.elapsedRealtime() < deadline) {
+            var matched = false
+            scenario.onActivity { activity -> matched = predicate(activity) }
+            if (matched) return true
+            SystemClock.sleep(100)
+        }
+        var matched = false
+        scenario.onActivity { activity -> matched = predicate(activity) }
+        return matched
+    }
+
     private fun recoveryStage(): String? =
         InstrumentationRegistry.getArguments().getString("acceptanceRecoveryStage")
 
     private fun waitForActiveWindowText(instrumentation: android.app.Instrumentation, text: String): Boolean {
-        val deadline = SystemClock.elapsedRealtime() + 5_000
+        val deadline = SystemClock.elapsedRealtime() + 10_000
         while (SystemClock.elapsedRealtime() < deadline) {
             if (activeWindowHasText(instrumentation, text)) return true
             SystemClock.sleep(100)
