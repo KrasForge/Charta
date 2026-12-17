@@ -1,0 +1,46 @@
+name: WebAssembly Build & Parity
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+  workflow_dispatch:
+
+jobs:
+  wasm:
+    name: Build WASM, smoke test, and verify native parity
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Syntax-check JS wrappers
+        run: |
+          node --check wasm/charta.mjs
+          node --check wasm/smoke_test.mjs
+
+      - name: Build and run native wasm bridge tests
+        run: |
+          cmake -S wasm -B build-wasm-native -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-wasm-native --parallel
+          ctest --test-dir build-wasm-native --output-on-failure
+          ./build-wasm-native/test_wasm_bridge --parity-json > native-parity.json
+
+      - name: Setup Emscripten SDK
+        uses: mymindstorm/setup-emsdk@v14
+
+      - name: Configure and build WebAssembly target
+        run: |
+          emcmake cmake -S wasm -B wasm/build -DCMAKE_BUILD_TYPE=Release
+          cmake --build wasm/build --parallel
+
+      - name: Run Node.js WASM smoke test and assert native stateDigest parity
+        run: |
+          node wasm/smoke_test.mjs --wasm wasm/build/charta_wasm.mjs --parity-file native-parity.json
