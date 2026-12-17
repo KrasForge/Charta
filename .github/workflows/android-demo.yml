@@ -56,9 +56,9 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Install pinned Android toolchain
         run: sdkmanager --install 'platforms;android-36' 'build-tools;35.0.0' 'ndk;28.2.13676358' 'cmake;3.22.1' 'platform-tools'
-      - name: Build both ABI variants
+      - name: Run JVM unit tests and build both ABI variants
         working-directory: android
-        run: ./gradlew --no-daemon :app:assembleDebug :app:assembleDebugAndroidTest
+        run: ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
       - name: Check APK libraries
         run: |
           unzip -l android/app/build/outputs/apk/debug/app-debug.apk | tee android-apk-inventory.txt
