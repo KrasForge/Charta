@@ -1,5 +1,7 @@
 #pragma once
 
+#include "core/detail/TextUtil.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cstddef>
@@ -7,187 +9,154 @@
 #include <functional>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
-/**
- * @file DebugConsole.h
- * @brief In-engine debug console model: commands, history, autocomplete (issue #54).
- *
- * Milestone 9 (In-Engine Editor & Tooling). The headless, renderer-agnostic core
- * behind the ImGui debug console: register commands from engine systems, execute a
- * typed line (tokenized, with quoted arguments) against them, keep a bounded
- * scrollback, navigate input history, and tab-complete command names. Log lines
- * can be mirrored in via print() (see the logging system, #63).
- *
- * The ImGui panel in DebugUI owns the text input and draws the scrollback; keeping
- * the parsing/history/completion here makes it unit-testable without a GL context.
- * Header-only, std only.
- */
 namespace IKore {
 
 class DebugConsole {
 public:
-    /// A command handler: receives the parsed arguments, returns output text.
     using Handler = std::function<std::string(const std::vector<std::string>&)>;
 
     explicit DebugConsole(std::size_t scrollbackCapacity = 1000)
-        : m_capacity(scrollbackCapacity == 0 ? 1 : scrollbackCapacity) {
+        : limit_(std::max<std::size_t>(1, scrollbackCapacity)) {
         registerCommand("help", "list commands", [this](const std::vector<std::string>&) {
-            return helpText();
+            std::string listing = "commands:";
+            for (const auto& [cmd, spec] : commands_) {
+                listing += "\n  " + cmd + " - " + spec.summary;
+            }
+            return listing;
         });
         registerCommand("clear", "clear the console", [this](const std::vector<std::string>&) {
             clear();
-            return std::string();
+            return std::string{};
         });
     }
 
-    /// Register (or replace) a command.
     void registerCommand(const std::string& name, const std::string& help, Handler handler) {
-        m_commands[name] = Command{help, std::move(handler)};
+        commands_[name] = Entry{help, std::move(handler)};
     }
 
-    bool hasCommand(const std::string& name) const { return m_commands.count(name) > 0; }
+    bool hasCommand(const std::string& name) const { return commands_.find(name) != commands_.end(); }
 
     std::vector<std::string> commandNames() const {
         std::vector<std::string> names;
-        for (const auto& kv : m_commands) names.push_back(kv.first);
-        return names; // std::map iterates in sorted order
+        names.reserve(commands_.size());
+        for (const auto& [cmd, _] : commands_) names.push_back(cmd);
+        return names;
     }
 
-    /**
-     * @brief Run a command line: echo it, dispatch to the command, append output,
-     *        and record it in history. Returns the command's output text.
-     */
     std::string execute(const std::string& line) {
-        m_historyCursor = -1;
-        const std::string trimmed = trim(line);
-        if (trimmed.empty()) return std::string();
+        cursor_ = -1;
+        const std::string clean = charta_internal::trimSpace(line);
+        if (clean.empty()) return {};
 
-        print("> " + trimmed);
-        m_history.push_back(trimmed);
+        print("> " + clean);
+        history_.push_back(clean);
 
-        const std::vector<std::string> tokens = tokenize(trimmed);
-        if (tokens.empty()) return std::string();
-        const std::string& name = tokens[0];
-        auto it = m_commands.find(name);
-        if (it == m_commands.end()) {
-            print("unknown command: " + name + " (type 'help')");
-            return std::string();
+        const auto parts = tokenize(clean);
+        if (parts.empty()) return {};
+
+        const auto it = commands_.find(parts.front());
+        if (it == commands_.end()) {
+            print("unknown command: " + parts.front() + " (type 'help')");
+            return {};
         }
-        const std::vector<std::string> args(tokens.begin() + 1, tokens.end());
-        const std::string output = it->second.handler(args);
-        if (!output.empty()) print(output);
-        return output;
+
+        const std::vector<std::string> args(parts.begin() + 1, parts.end());
+        const std::string reply = it->second.fn ? it->second.fn(args) : std::string{};
+        if (!reply.empty()) print(reply);
+        return reply;
     }
 
-    /// Append a raw line to the scrollback (e.g. a mirrored log line).
     void print(const std::string& text) {
-        m_lines.push_back(text);
-        while (m_lines.size() > m_capacity) m_lines.pop_front();
+        scrollback_.push_back(text);
+        if (scrollback_.size() > limit_) scrollback_.pop_front();
     }
 
-    void clear() { m_lines.clear(); }
-    const std::deque<std::string>& lines() const { return m_lines; }
+    void clear() { scrollback_.clear(); }
+    const std::deque<std::string>& lines() const { return scrollback_; }
 
-    /// Recall the previous (older) history entry; the oldest clamps.
     std::string historyPrev() {
-        if (m_history.empty()) return std::string();
-        if (m_historyCursor == -1) {
-            m_historyCursor = static_cast<int>(m_history.size()) - 1;
-        } else if (m_historyCursor > 0) {
-            --m_historyCursor;
-        }
-        return m_history[static_cast<std::size_t>(m_historyCursor)];
+        if (history_.empty()) return {};
+        cursor_ = (cursor_ < 0) ? static_cast<int>(history_.size()) - 1 : std::max(0, cursor_ - 1);
+        return history_[static_cast<std::size_t>(cursor_)];
     }
-    /// Recall the next (newer) history entry; past the newest returns empty.
+
     std::string historyNext() {
-        if (m_historyCursor == -1) return std::string();
-        if (m_historyCursor < static_cast<int>(m_history.size()) - 1) {
-            ++m_historyCursor;
-            return m_history[static_cast<std::size_t>(m_historyCursor)];
+        if (cursor_ < 0) return {};
+        if (cursor_ + 1 < static_cast<int>(history_.size())) {
+            ++cursor_;
+            return history_[static_cast<std::size_t>(cursor_)];
         }
-        m_historyCursor = -1;
-        return std::string();
+        cursor_ = -1;
+        return {};
     }
 
-    /// Command names beginning with @p prefix (sorted).
     std::vector<std::string> matches(const std::string& prefix) const {
-        std::vector<std::string> out;
-        for (const auto& kv : m_commands) {
-            if (kv.first.compare(0, prefix.size(), prefix) == 0) out.push_back(kv.first);
+        std::vector<std::string> found;
+        for (const auto& [cmd, _] : commands_) {
+            if (cmd.rfind(prefix, 0) == 0) found.push_back(cmd);
         }
-        return out;
+        return found;
     }
 
-    /// Longest common completion for @p prefix (the full name if unique).
     std::string complete(const std::string& prefix) const {
-        const std::vector<std::string> m = matches(prefix);
-        if (m.empty()) return prefix;
-        std::string common = m.front();
-        for (std::size_t i = 1; i < m.size(); ++i) {
-            std::size_t k = 0;
-            while (k < common.size() && k < m[i].size() && common[k] == m[i][k]) ++k;
-            common.resize(k);
+        const auto hits = matches(prefix);
+        if (hits.empty()) return prefix;
+        std::string shared = hits.front();
+        for (std::size_t i = 1; i < hits.size(); ++i) {
+            std::size_t n = 0;
+            const std::size_t cap = std::min(shared.size(), hits[i].size());
+            while (n < cap && shared[n] == hits[i][n]) ++n;
+            shared.resize(n);
         }
-        return common.size() >= prefix.size() ? common : prefix;
+        return shared.size() >= prefix.size() ? shared : prefix;
     }
 
-    /// Split a line into tokens, honoring double-quoted arguments.
-    static std::vector<std::string> tokenize(const std::string& s) {
-        std::vector<std::string> out;
-        std::string cur;
-        bool inQuote = false, hasToken = false;
-        for (char c : s) {
-            if (inQuote) {
-                if (c == '"') {
-                    inQuote = false;
-                    out.push_back(cur);
-                    cur.clear();
-                    hasToken = false;
+    static std::vector<std::string> tokenize(const std::string& input) {
+        std::vector<std::string> tokens;
+        std::string buf;
+        bool quoted = false;
+        bool open = false;
+        const auto flush = [&]() {
+            tokens.push_back(std::move(buf));
+            buf.clear();
+            open = false;
+        };
+        for (char ch : input) {
+            if (quoted) {
+                if (ch == '"') {
+                    quoted = false;
+                    flush();
                 } else {
-                    cur += c;
+                    buf.push_back(ch);
                 }
-            } else if (c == '"') {
-                inQuote = true;
-                hasToken = true;
-            } else if (std::isspace(static_cast<unsigned char>(c))) {
-                if (hasToken) {
-                    out.push_back(cur);
-                    cur.clear();
-                    hasToken = false;
-                }
+            } else if (ch == '"') {
+                quoted = true;
+                open = true;
+            } else if (std::isspace(static_cast<unsigned char>(ch))) {
+                if (open) flush();
             } else {
-                cur += c;
-                hasToken = true;
+                buf.push_back(ch);
+                open = true;
             }
         }
-        if (hasToken) out.push_back(cur);
-        return out;
+        if (open) flush();
+        return tokens;
     }
 
 private:
-    struct Command {
-        std::string help;
-        Handler handler;
+    struct Entry {
+        std::string summary;
+        Handler fn;
     };
 
-    static std::string trim(const std::string& s) {
-        const std::size_t a = s.find_first_not_of(" \t\r\n");
-        const std::size_t b = s.find_last_not_of(" \t\r\n");
-        return a == std::string::npos ? std::string() : s.substr(a, b - a + 1);
-    }
-
-    std::string helpText() const {
-        std::string out = "commands:";
-        for (const auto& kv : m_commands) out += "\n  " + kv.first + " - " + kv.second.help;
-        return out;
-    }
-
-    std::map<std::string, Command> m_commands;
-    std::deque<std::string> m_lines;
-    std::vector<std::string> m_history;
-    std::size_t m_capacity;
-    int m_historyCursor{-1};
+    std::map<std::string, Entry> commands_;
+    std::deque<std::string> scrollback_;
+    std::vector<std::string> history_;
+    std::size_t limit_ = 1;
+    int cursor_ = -1;
 };
 
 } // namespace IKore
