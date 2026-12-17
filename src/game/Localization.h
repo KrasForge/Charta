@@ -1,208 +1,180 @@
 #pragma once
 
-#include "core/Settings.h" // Settings (locale persistence, #61)
+#include "core/Settings.h"
 
+#include <array>
+#include <cstddef>
 #include <initializer_list>
 #include <map>
-#include <utility>
 #include <string>
+#include <utility>
 #include <vector>
 
-/**
- * @file Localization.h
- * @brief String-table localization with fallback, formatting, and a completeness check (#373).
- *
- * Player-facing text was hard-coded at its use sites; this externalizes it. A StringTable maps
- * keys to localized strings; a Localizer holds the default (English) table plus additional
- * locales, resolves a key against the active locale with fallback to the default (and finally
- * the key itself, so nothing renders blank), formats parameterized strings ({name}/{count}),
- * switches locale at runtime, and persists the choice through Settings. A completeness check
- * reports keys missing from a locale or orphaned in it, so translation gaps are caught in CI.
- *
- * Header-only, std only (plus the header-only Settings). UI code calls loc.get(...) /
- * loc.format(...) instead of embedding literals.
- */
-namespace IKore {
-namespace game {
+namespace IKore::game {
 
-/// A single locale's key -> string map.
 struct StringTable {
-    std::string locale{"en"};
+    std::string locale = "en";
     std::map<std::string, std::string> entries;
 
     void set(const std::string& key, const std::string& value) { entries[key] = value; }
-    bool has(const std::string& key) const { return entries.count(key) != 0; }
+    bool has(const std::string& key) const { return entries.find(key) != entries.end(); }
     std::string get(const std::string& key) const {
-        auto it = entries.find(key);
-        return it == entries.end() ? std::string() : it->second;
+        const auto it = entries.find(key);
+        return it == entries.end() ? std::string{} : it->second;
     }
 };
 
 class Localizer {
 public:
-    /// The default locale every lookup falls back to (usually English).
     void setDefault(const StringTable& table) {
-        m_default = table;
-        m_locales[table.locale] = table;
-        if (m_current.empty()) m_current = table.locale;
+        fallback_ = table;
+        tables_[table.locale] = table;
+        if (active_.empty()) active_ = table.locale;
     }
-    /// Register (or replace) a locale.
-    void addLocale(const StringTable& table) { m_locales[table.locale] = table; }
 
-    bool hasLocale(const std::string& locale) const { return m_locales.count(locale) != 0; }
-    const std::string& currentLocale() const { return m_current; }
+    void addLocale(const StringTable& table) { tables_[table.locale] = table; }
+    bool hasLocale(const std::string& locale) const { return tables_.find(locale) != tables_.end(); }
+    const std::string& currentLocale() const { return active_; }
 
-    /// Switch the active locale at runtime; a no-op (returns false) for an unknown locale.
     bool setLocale(const std::string& locale) {
         if (!hasLocale(locale)) return false;
-        m_current = locale;
+        active_ = locale;
         return true;
     }
 
-    /// Resolve @p key against the active locale, then the default locale, then the key itself
-    /// (so a missing string is visible, never blank).
     std::string get(const std::string& key) const {
-        auto cur = m_locales.find(m_current);
-        if (cur != m_locales.end() && cur->second.has(key)) return cur->second.get(key);
-        if (m_default.has(key)) return m_default.get(key);
+        const auto it = tables_.find(active_);
+        if (it != tables_.end() && it->second.has(key)) return it->second.get(key);
+        if (fallback_.has(key)) return fallback_.get(key);
         return key;
     }
 
-    /// get() with {name} placeholders substituted from @p args. Unreferenced placeholders are
-    /// left as-is, and a placeholder with no matching arg is left intact.
     std::string format(const std::string& key, const std::map<std::string, std::string>& args) const {
-        std::string s = get(key);
-        for (const auto& kv : args) {
-            const std::string token = "{" + kv.first + "}";
-            std::size_t pos = 0;
-            while ((pos = s.find(token, pos)) != std::string::npos) {
-                s.replace(pos, token.size(), kv.second);
-                pos += kv.second.size();
+        std::string text = get(key);
+        for (const auto& [name, val] : args) {
+            const std::string token = "{" + name + "}";
+            std::size_t cursor = 0;
+            std::size_t match = text.find(token, cursor);
+            if (match == std::string::npos) continue;
+            std::string expanded;
+            expanded.reserve(text.size());
+            while (match != std::string::npos) {
+                expanded.append(text, cursor, match - cursor);
+                expanded.append(val);
+                cursor = match + token.size();
+                match = text.find(token, cursor);
             }
+            expanded.append(text, cursor, std::string::npos);
+            text = std::move(expanded);
         }
-        return s;
+        return text;
     }
 
-    // --- Completeness ---------------------------------------------------------
-
-    /// Keys present in the default table but missing from @p locale (untranslated).
     std::vector<std::string> missingKeys(const std::string& locale) const {
-        std::vector<std::string> out;
-        auto it = m_locales.find(locale);
-        if (it == m_locales.end()) return out;
-        for (const auto& kv : m_default.entries)
-            if (!it->second.has(kv.first)) out.push_back(kv.first);
-        return out;
+        const auto it = tables_.find(locale);
+        if (it == tables_.end()) return {};
+        return diffKeys(fallback_, it->second);
     }
 
-    /// Keys present in @p locale but not in the default table (orphaned / stale).
     std::vector<std::string> orphanKeys(const std::string& locale) const {
-        std::vector<std::string> out;
-        auto it = m_locales.find(locale);
-        if (it == m_locales.end()) return out;
-        for (const auto& kv : it->second.entries)
-            if (!m_default.has(kv.first)) out.push_back(kv.first);
-        return out;
+        const auto it = tables_.find(locale);
+        if (it == tables_.end()) return {};
+        return diffKeys(it->second, fallback_);
     }
 
-    /// True if @p locale defines every default key and adds none of its own.
     bool isComplete(const std::string& locale) const {
         return missingKeys(locale).empty() && orphanKeys(locale).empty();
     }
 
-    // --- Settings persistence (#61) ------------------------------------------
-
     void saveLocale(Settings& settings, const std::string& key = "ui.locale") const {
-        settings.setString(key, m_current);
+        settings.setString(key, active_);
     }
-    /// Load and apply a persisted locale; falls back to the current locale if unknown.
+
     void loadLocale(const Settings& settings, const std::string& key = "ui.locale") {
-        const std::string stored = settings.getString(key, m_current);
-        setLocale(stored); // no-op if the stored locale is not registered
+        setLocale(settings.getString(key, active_));
     }
 
 private:
-    StringTable m_default;
-    std::map<std::string, StringTable> m_locales;
-    std::string m_current;
+    static std::vector<std::string> diffKeys(const StringTable& source, const StringTable& against) {
+        std::vector<std::string> absent;
+        for (const auto& [k, _] : source.entries) {
+            if (!against.has(k)) absent.push_back(k);
+        }
+        return absent;
+    }
+
+    StringTable fallback_;
+    std::map<std::string, StringTable> tables_;
+    std::string active_;
 };
 
-/// The default English UI strings the HUD/menus render through (keys, not literals).
-inline StringTable defaultUiStrings() {
-    StringTable t;
-    t.locale = "en";
-    t.set("hud.coins", "Coins: {count}");
-    t.set("hud.score", "Score: {score}");
-    t.set("hud.keys", "Keys: {count}");
-    t.set("menu.play", "Play");
-    t.set("menu.settings", "Settings");
-    t.set("menu.quit", "Quit");
-    t.set("prompt.win", "You win!");
-    t.set("prompt.lose", "You lose");
-    t.set("prompt.pause", "Paused");
-    return t;
-}
-
-/// A locale table built from (key, value) pairs.
 inline StringTable makeStringTable(const std::string& locale,
                                    std::initializer_list<std::pair<const char*, const char*>> kv) {
-    StringTable t;
-    t.locale = locale;
-    for (const auto& e : kv) t.set(e.first, e.second);
-    return t;
+    StringTable table;
+    table.locale = locale;
+    for (const auto& [k, v] : kv) table.set(k, v);
+    return table;
 }
 
-/// Shipped translations of defaultUiStrings() (#419). Each must stay complete (same keys, same
-/// {placeholders}); test_localization enforces that. These are first-pass translations and
-/// should be reviewed by native speakers before a localized release.
+} // namespace IKore::game
+
+namespace IKore::charta_internal {
+
+inline constexpr std::array<const char*, 9> kLocalizationUiKeys = {
+    "hud.coins", "hud.score", "hud.keys", "menu.play", "menu.settings",
+    "menu.quit", "prompt.win", "prompt.lose", "prompt.pause",
+};
+
+inline game::StringTable localizationTableFromValues(const char* locale,
+                                                     const std::array<const char*, 9>& vals) {
+    game::StringTable table;
+    table.locale = locale;
+    for (std::size_t i = 0; i < kLocalizationUiKeys.size(); ++i) table.set(kLocalizationUiKeys[i], vals[i]);
+    return table;
+}
+
+} // namespace IKore::charta_internal
+
+namespace IKore::game {
+
+inline StringTable defaultUiStrings() {
+    return charta_internal::localizationTableFromValues(
+        "en", {"Coins: {count}", "Score: {score}", "Keys: {count}", "Play", "Settings", "Quit",
+               "You win!", "You lose", "Paused"});
+}
+
 inline std::vector<StringTable> shippedUiTranslations() {
-    return {
-        makeStringTable("es", {{"hud.coins", "Monedas: {count}"},
-                               {"hud.score", "Puntos: {score}"},
-                               {"hud.keys", "Llaves: {count}"},
-                               {"menu.play", "Jugar"},
-                               {"menu.settings", "Ajustes"},
-                               {"menu.quit", "Salir"},
-                               {"prompt.win", "¡Has ganado!"},
-                               {"prompt.lose", "Has perdido"},
-                               {"prompt.pause", "En pausa"}}),
-        makeStringTable("fr", {{"hud.coins", "Pièces : {count}"},
-                               {"hud.score", "Score : {score}"},
-                               {"hud.keys", "Clés : {count}"},
-                               {"menu.play", "Jouer"},
-                               {"menu.settings", "Paramètres"},
-                               {"menu.quit", "Quitter"},
-                               {"prompt.win", "Vous avez gagné !"},
-                               {"prompt.lose", "Vous avez perdu"},
-                               {"prompt.pause", "En pause"}}),
-        makeStringTable("de", {{"hud.coins", "Münzen: {count}"},
-                               {"hud.score", "Punkte: {score}"},
-                               {"hud.keys", "Schlüssel: {count}"},
-                               {"menu.play", "Spielen"},
-                               {"menu.settings", "Einstellungen"},
-                               {"menu.quit", "Beenden"},
-                               {"prompt.win", "Gewonnen!"},
-                               {"prompt.lose", "Verloren"},
-                               {"prompt.pause", "Pausiert"}}),
-        makeStringTable("pt-BR", {{"hud.coins", "Moedas: {count}"},
-                                  {"hud.score", "Pontos: {score}"},
-                                  {"hud.keys", "Chaves: {count}"},
-                                  {"menu.play", "Jogar"},
-                                  {"menu.settings", "Configurações"},
-                                  {"menu.quit", "Sair"},
-                                  {"prompt.win", "Você venceu!"},
-                                  {"prompt.lose", "Você perdeu"},
-                                  {"prompt.pause", "Pausado"}}),
+    struct LocalePack {
+        const char* code;
+        std::array<const char*, 9> values;
     };
+    static constexpr LocalePack kPacks[] = {
+        {"es",
+         {"Monedas: {count}", "Puntos: {score}", "Llaves: {count}", "Jugar", "Ajustes", "Salir",
+          "¡Has ganado!", "Has perdido", "En pausa"}},
+        {"fr",
+         {"Pièces : {count}", "Score : {score}", "Clés : {count}", "Jouer", "Paramètres", "Quitter",
+          "Vous avez gagné !", "Vous avez perdu", "En pause"}},
+        {"de",
+         {"Münzen: {count}", "Punkte: {score}", "Schlüssel: {count}", "Spielen", "Einstellungen",
+          "Beenden", "Gewonnen!", "Verloren", "Pausiert"}},
+        {"pt-BR",
+         {"Moedas: {count}", "Pontos: {score}", "Chaves: {count}", "Jogar", "Configurações", "Sair",
+          "Você venceu!", "Você perdeu", "Pausado"}},
+    };
+    std::vector<StringTable> result;
+    result.reserve(4);
+    for (const auto& pack : kPacks) {
+        result.push_back(charta_internal::localizationTableFromValues(pack.code, pack.values));
+    }
+    return result;
 }
 
-/// A Localizer with English as the default and every shipped translation registered.
 inline Localizer makeShippedLocalizer() {
     Localizer loc;
     loc.setDefault(defaultUiStrings());
-    for (const StringTable& t : shippedUiTranslations()) loc.addLocale(t);
+    for (const auto& table : shippedUiTranslations()) loc.addLocale(table);
     return loc;
 }
 
-} // namespace game
-} // namespace IKore
+} // namespace IKore::game
