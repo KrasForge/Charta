@@ -1,128 +1,104 @@
 #pragma once
 
+#include <algorithm>
+#include <any>
+#include <cstddef>
 #include <functional>
 #include <map>
-#include <string>
-#include <vector>
 #include <memory>
-#include <unordered_map>
-#include <any>
+#include <string>
 #include <typeindex>
-#include <algorithm>
+#include <unordered_map>
+#include <utility>
+#include <vector>
 
 namespace IKore {
 
-// Forward declaration
 class Entity;
 
-/**
- * @brief Base class for all event data
- */
 class EventData {
 public:
     virtual ~EventData() = default;
-    
-    // Optional sender entity
     Entity* sender = nullptr;
 };
 
-/**
- * @brief Template class for typed event data
- */
-template<typename T>
+template <typename T>
 class TypedEventData : public EventData {
 public:
     T data;
-    
     TypedEventData(const T& value) : data(value) {}
 };
 
-/**
- * @brief Event handler function type
- */
 using EventCallback = std::function<void(const std::shared_ptr<EventData>&)>;
 
-/**
- * @brief Event subscription token for unsubscribing
- */
 struct EventSubscription {
     std::string eventType;
-    size_t id;
-    
-    bool operator==(const EventSubscription& other) const {
-        return eventType == other.eventType && id == other.id;
+    std::size_t id = 0;
+
+    bool operator==(const EventSubscription& rhs) const noexcept {
+        return id == rhs.id && eventType == rhs.eventType;
     }
 };
 
-/**
- * @brief Global event system for entity communication
- * 
- * The EventSystem provides a way for entities and systems to communicate
- * without direct coupling. It implements a publish-subscribe pattern.
- */
 class EventSystem {
 public:
-    /**
-     * @brief Get the singleton instance
-     * @return Reference to the EventSystem instance
-     */
-    static EventSystem& getInstance();
-    
-    /**
-     * @brief Subscribe to an event type
-     * @param eventType String identifier for the event
-     * @param callback Function to call when event is triggered
-     * @return Subscription token used for unsubscribing
-     */
-    EventSubscription subscribe(const std::string& eventType, EventCallback callback);
-    
-    /**
-     * @brief Unsubscribe from an event
-     * @param subscription The subscription token returned from subscribe()
-     */
-    void unsubscribe(const EventSubscription& subscription);
-    
-    /**
-     * @brief Publish an event to all subscribers
-     * @param eventType String identifier for the event
-     * @param data Shared pointer to event data
-     */
-    void publish(const std::string& eventType, const std::shared_ptr<EventData>& data);
-    
-    /**
-     * @brief Helper template method to publish typed event data
-     * @tparam T Type of the event data
-     * @param eventType String identifier for the event
-     * @param data The data to publish
-     * @param sender Optional pointer to the entity sending the event
-     */
-    template<typename T>
-    void publish(const std::string& eventType, const T& data, Entity* sender = nullptr) {
-        auto eventData = std::make_shared<TypedEventData<T>>(data);
-        eventData->sender = sender;
-        publish(eventType, std::static_pointer_cast<EventData>(eventData));
+    static EventSystem& getInstance() {
+        static EventSystem bus;
+        return bus;
     }
-    
-    /**
-     * @brief Clear all subscriptions
-     */
-    void clear();
-    
+
+    EventSubscription subscribe(const std::string& eventType, EventCallback callback) {
+        const std::size_t token = seq_++;
+        channels_[eventType].push_back({token, std::move(callback)});
+        return {eventType, token};
+    }
+
+    void unsubscribe(const EventSubscription& subscription) {
+        const auto ch = channels_.find(subscription.eventType);
+        if (ch == channels_.end()) return;
+        auto& list = ch->second;
+        list.erase(std::remove_if(list.begin(), list.end(),
+                                  [&](const Slot& s) { return s.id == subscription.id; }),
+                   list.end());
+        if (list.empty()) channels_.erase(ch);
+    }
+
+    void publish(const std::string& eventType, const std::shared_ptr<EventData>& data) {
+        const auto ch = channels_.find(eventType);
+        if (ch == channels_.end()) return;
+        const auto snapshot = ch->second;
+        for (const auto& slot : snapshot) {
+            if (slot.fn) slot.fn(data);
+        }
+    }
+
+    template <typename T>
+    void publish(const std::string& eventType, const T& data, Entity* sender = nullptr) {
+        auto payload = std::make_shared<TypedEventData<T>>(data);
+        payload->sender = sender;
+        publish(eventType, std::static_pointer_cast<EventData>(payload));
+    }
+
+    void clear() {
+        channels_.clear();
+        seq_ = 0;
+    }
+
 private:
+    struct Slot {
+        std::size_t id = 0;
+        EventCallback fn;
+    };
+
     EventSystem() = default;
     ~EventSystem() = default;
-    
-    // Disable copy/move
     EventSystem(const EventSystem&) = delete;
     EventSystem& operator=(const EventSystem&) = delete;
     EventSystem(EventSystem&&) = delete;
     EventSystem& operator=(EventSystem&&) = delete;
-    
-    // Map of event types to callbacks
-    std::unordered_map<std::string, std::vector<std::pair<size_t, EventCallback>>> subscribers;
-    
-    // Counter for generating unique subscription IDs
-    size_t nextSubscriptionId = 0;
+
+    std::unordered_map<std::string, std::vector<Slot>> channels_;
+    std::size_t seq_ = 0;
 };
 
 } // namespace IKore
