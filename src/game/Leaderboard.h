@@ -1,275 +1,242 @@
 #pragma once
 
-#include "game/DoodleScene.h"  // convert, SceneDescription
-#include "game/DungeonGame.h"  // DungeonGame, GameInput, loadGame
-#include "game/Fairness.h"     // checkLevelFairness (opt-in solvability gate, #334)
-#include "game/LevelFormat.h"  // fromLevelJson, LevelSpec
-#include "game/LevelShare.h"   // shareCodeFor
-#include "game/StarRating.h"   // StarConfig, starsForClear (#346)
+#include "game/DoodleScene.h"
+#include "game/DungeonGame.h"
+#include "game/Fairness.h"
+#include "game/LevelFormat.h"
+#include "game/LevelShare.h"
+#include "game/StarRating.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
-/**
- * @file Leaderboard.h
- * @brief Fastest-clear leaderboards with deterministic-replay anti-cheat (issue #242).
- *
- * Milestone 17, "Doodlebound" Phase 5. Ranks players by clear time per level,
- * keyed by the content share code from LevelShare.h (#241). Because DungeonGame is
- * fully deterministic (no RNG; enemies chase deterministically), a fixed-timestep
- * input trace replays to the identical result on any device - so a submitted time
- * is verifiable: the server re-simulates the trace and trusts only what it computes.
- *
- *   - replayRun(levelJson, trace): the anti-cheat core. Re-simulates a fixed-step
- *     input trace against a level and reports whether it cleared and in what time.
- *   - Leaderboard: registerLevel() (returns the level's share code), submit() (which
- *     re-simulates and rejects runs that do not clear, use the wrong timestep, or
- *     whose claimed time desyncs from the replay), and top()/rankOf() for the
- *     per-level ranked list (fastest first, best-per-player).
- *
- * Timestamps are caller-supplied, so ordering is deterministic and there is no wall
- * clock. Header-only, reusing the existing level JSON - no bespoke serialization.
- */
-namespace IKore {
-namespace game {
+namespace IKore::game {
 
-/// A recorded run: a fixed simulation timestep and the per-step player input.
 struct RunTrace {
-    double dt{1.0 / 60.0};
+    double dt = 1.0 / 60.0;
     std::vector<GameInput> inputs;
 };
 
-/// Outcome of re-simulating a trace.
 struct RunResult {
-    bool won{false};
-    int steps{0};         ///< steps taken to clear (0 if not cleared).
-    double clearTime{0.0}; ///< steps * dt.
+    bool won = false;
+    int steps = 0;
+    double clearTime = 0.0;
 };
 
-/**
- * @brief Deterministically replay an input trace against a level (the anti-cheat
- *        core). Loads a fresh game from the level JSON, applies each input at the
- *        trace's fixed dt, and stops at the first win (or loss). Returns whether the
- *        run cleared and the resulting time. The same trace always yields the same
- *        result, so a client and the server agree.
- */
-inline RunResult replayRun(const std::string& levelJson, const RunTrace& trace) {
-    RunResult r;
-    LevelSpec spec;
-    if (!fromLevelJson(levelJson, spec)) return r;
-    DungeonGame game = loadGame(convert(spec));
-    for (std::size_t i = 0; i < trace.inputs.size(); ++i) {
-        game.update(trace.inputs[i], static_cast<float>(trace.dt));
-        if (game.won()) {
-            r.won = true;
-            r.steps = static_cast<int>(i) + 1;
-            r.clearTime = r.steps * trace.dt;
-            return r;
-        }
-        if (game.lost()) return r; // a loss is not a clear
+namespace detail {
+
+// Progress metric shared by ghost races and versus standings: coins dominate, then exit proximity, then win bonus.
+inline float raceProgress(const DungeonGame& g) noexcept {
+    float dist = 0.0f;
+    if (g.hasExit) {
+        const float dx = g.exitPosition.x - g.playerPosition.x;
+        const float dz = g.exitPosition.z - g.playerPosition.z;
+        dist = std::sqrt(dx * dx + dz * dz);
     }
-    return r;
+    return static_cast<float>(g.coinsCollected) * 1000.0f - dist + (g.won() ? 1e6f : 0.0f);
 }
 
-/// One player's best clear on a level.
+} // namespace detail
+
+inline RunResult replayRun(const std::string& levelJson, const RunTrace& trace) {
+    LevelSpec spec;
+    if (!fromLevelJson(levelJson, spec)) return {};
+    DungeonGame sim = loadGame(convert(spec));
+    const auto stepDt = static_cast<float>(trace.dt);
+    for (std::size_t idx = 0; idx < trace.inputs.size(); ++idx) {
+        sim.update(trace.inputs[idx], stepDt);
+        if (sim.won()) {
+            const int taken = static_cast<int>(idx) + 1;
+            return {true, taken, static_cast<double>(taken) * trace.dt};
+        }
+        if (sim.lost()) return {};
+    }
+    return {};
+}
+
 struct ScoreEntry {
     std::string player;
-    double clearTime{0.0};
-    int steps{0};
-    std::int64_t submittedAt{0};
-    int stars{0}; ///< 1-3 stars of this best run vs par, 0 if par unknown (#346).
+    double clearTime = 0.0;
+    int steps = 0;
+    std::int64_t submittedAt = 0;
+    int stars = 0;
 };
 
-/// Result of a submission attempt.
 struct SubmitResult {
-    bool accepted{false};  ///< the run cleared and verified.
-    bool improved{false};  ///< it was the player's first or a new personal best.
-    double clearTime{0.0};
-    int rank{0};           ///< 1-based rank after this submission (0 if not accepted).
-    int stars{0};          ///< 1-3 stars earned by this run vs par, 0 if par unknown (#346).
-    std::string reason;    ///< why an unaccepted run was rejected.
+    bool accepted = false;
+    bool improved = false;
+    double clearTime = 0.0;
+    int rank = 0;
+    int stars = 0;
+    std::string reason;
 };
 
-/// Per-level fastest-clear leaderboards with re-simulation verification.
 class Leaderboard {
 public:
-    /// @param enforceFairness when true, registerLevel refuses an unsolvable level and
-    ///        records its solver par (#334). Off by default, so existing behavior is
-    ///        unchanged.
     explicit Leaderboard(double fixedDt = 1.0 / 60.0, bool enforceFairness = false)
-        : m_fixedDt(fixedDt), m_enforceFairness(enforceFairness) {}
+        : fixedDt_(fixedDt), enforceFairness_(enforceFairness) {}
 
-    /// Register a level for competition; returns its content share code. When fairness is
-    /// enforced, an unsolvable level is refused (returns "", with lastRegisterReason set)
-    /// and a fair level's par is recorded (parFor()).
     std::string registerLevel(const std::string& levelJson) {
+        lastRegisterReason_.clear();
         const std::string code = shareCodeFor(levelJson);
-        if (m_enforceFairness) {
-            const FairnessResult f = checkLevelFairness(levelJson);
-            if (!f.fair) {
-                m_lastRegisterReason = f.reason;
-                return "";
+        int recordedPar = -1;
+        if (enforceFairness_) {
+            const FairnessResult check = checkLevelFairness(levelJson);
+            if (!check.fair) {
+                lastRegisterReason_ = check.reason;
+                return {};
             }
-            m_par[code] = f.par;
+            recordedPar = check.par;
         }
-        m_levels[code] = levelJson;
+        auto& board = boards_[code];
+        board.json = levelJson;
+        if (enforceFairness_) board.par = recordedPar;
         return code;
     }
 
-    bool fairnessEnforced() const { return m_enforceFairness; }
-    /// Reason the last registerLevel rejected a level ("" if it succeeded).
-    const std::string& lastRegisterReason() const { return m_lastRegisterReason; }
-    /// The solver par recorded for a fair, registered level (-1 if unknown).
+    bool fairnessEnforced() const noexcept { return enforceFairness_; }
+    const std::string& lastRegisterReason() const noexcept { return lastRegisterReason_; }
+    double fixedDt() const noexcept { return fixedDt_; }
+
     int parFor(const std::string& code) const {
-        auto it = m_par.find(code);
-        return it == m_par.end() ? -1 : it->second;
+        const auto it = boards_.find(code);
+        return it == boards_.end() ? -1 : it->second.par;
     }
-    bool hasLevel(const std::string& code) const { return m_levels.count(code) > 0; }
-    double fixedDt() const { return m_fixedDt; }
 
-    /// Tune the star-rating thresholds/constants applied at submit time (#346).
-    void setStarConfig(const StarConfig& cfg) { m_starCfg = cfg; }
-    const StarConfig& starConfig() const { return m_starCfg; }
+    bool hasLevel(const std::string& code) const { return boards_.find(code) != boards_.end(); }
 
-    /**
-     * @brief Submit a run for @p player on level @p code.
-     *
-     * Re-simulates the trace and accepts it only if it cleared. Rejections: unknown
-     * level, a timestep other than the leaderboard's fixed dt, a trace that does not
-     * clear, or (when @p claimedTime >= 0) a claimed time that disagrees with the
-     * re-simulated time (a desync / tamper). Accepted runs keep the player's best.
-     */
+    void setStarConfig(const StarConfig& cfg) noexcept { starCfg_ = cfg; }
+    const StarConfig& starConfig() const noexcept { return starCfg_; }
+
     SubmitResult submit(const std::string& code, const std::string& player, const RunTrace& trace,
                         std::int64_t submittedAt, double claimedTime = -1.0) {
-        SubmitResult res;
-        auto it = m_levels.find(code);
-        if (it == m_levels.end()) {
-            res.reason = "unknown level";
-            return res;
+        SubmitResult out;
+        const auto it = boards_.find(code);
+        if (it == boards_.end()) {
+            out.reason = "unknown level";
+            return out;
         }
-        if (std::fabs(trace.dt - m_fixedDt) > 1e-9) {
-            res.reason = "bad timestep";
-            return res;
+        if (std::fabs(trace.dt - fixedDt_) > 1e-9) {
+            out.reason = "bad timestep";
+            return out;
         }
-        if (trace.inputs.size() > kMaxInputs) {
-            res.reason = "trace too long";
-            return res;
+        if (trace.inputs.size() > kMaxTraceSteps) {
+            out.reason = "trace too long";
+            return out;
         }
-        const RunResult rr = replayRun(it->second, trace);
-        if (!rr.won) {
-            res.reason = "did not clear";
-            return res;
+        const RunResult run = replayRun(it->second.json, trace);
+        if (!run.won) {
+            out.reason = "did not clear";
+            return out;
         }
-        if (claimedTime >= 0.0 && std::fabs(claimedTime - rr.clearTime) > 1e-6) {
-            res.reason = "desync";
-            return res;
+        if (claimedTime >= 0.0 && std::fabs(claimedTime - run.clearTime) > 1e-6) {
+            out.reason = "desync";
+            return out;
         }
 
-        res.accepted = true;
-        res.clearTime = rr.clearTime;
-        // Star rating vs the recorded solver par (#346). Par is only known when fairness is
-        // enforced; without it stars stay 0 (rankings are unchanged either way).
-        const int par = parFor(code);
-        res.stars = par > 0 ? starsForClear(rr.clearTime, par, m_starCfg) : 0;
-        std::vector<ScoreEntry>& board = m_scores[code];
-        ScoreEntry* existing = nullptr;
-        for (ScoreEntry& e : board) {
-            if (e.player == player) { existing = &e; break; }
-        }
-        if (existing == nullptr) {
-            board.push_back(ScoreEntry{player, rr.clearTime, rr.steps, submittedAt, res.stars});
-            res.improved = true;
-        } else if (rr.clearTime < existing->clearTime) {
-            existing->clearTime = rr.clearTime;
-            existing->steps = rr.steps;
-            existing->submittedAt = submittedAt;
-            existing->stars = res.stars;
-            res.improved = true;
-        }
-        // Keep the winning trace so a rank's ghost can be fetched later (issue #272).
-        // Only on an improvement, so the stored trace always matches the ranked time.
-        if (res.improved) {
-            m_bestTraces[code][player] = trace;
-        }
-        res.rank = rankOf(code, player);
-        return res;
-    }
+        auto& board = it->second;
+        out.accepted = true;
+        out.clearTime = run.clearTime;
+        out.stars = board.par > 0 ? starsForClear(run.clearTime, board.par, starCfg_) : 0;
 
-    /// The ranked list for a level (fastest first), one row per player.
-    std::vector<ScoreEntry> top(const std::string& code, std::size_t limit = 50) const {
-        auto it = m_scores.find(code);
-        if (it == m_scores.end()) return {};
-        std::vector<ScoreEntry> out = it->second;
-        std::sort(out.begin(), out.end(), rankLess);
-        if (out.size() > limit) out.resize(limit);
+        const auto row = std::find_if(board.entries.begin(), board.entries.end(),
+                                      [&](const ScoreEntry& e) { return e.player == player; });
+        if (row == board.entries.end()) {
+            board.entries.push_back({player, run.clearTime, run.steps, submittedAt, out.stars});
+            out.improved = true;
+        } else if (run.clearTime < row->clearTime) {
+            row->clearTime = run.clearTime;
+            row->steps = run.steps;
+            row->submittedAt = submittedAt;
+            row->stars = out.stars;
+            out.improved = true;
+        }
+        if (out.improved) board.traces[player] = trace;
+        out.rank = rankOf(code, player);
         return out;
     }
 
-    /// 1-based rank of a player on a level, or 0 if they have no entry.
+    std::vector<ScoreEntry> top(const std::string& code, std::size_t limit = 50) const {
+        const auto it = boards_.find(code);
+        if (it == boards_.end()) return {};
+        auto ranked = sortedEntries(it->second);
+        if (ranked.size() > limit) ranked.resize(limit);
+        return ranked;
+    }
+
     int rankOf(const std::string& code, const std::string& player) const {
-        const std::vector<ScoreEntry> board = top(code, kMaxInputs);
-        for (std::size_t i = 0; i < board.size(); ++i) {
-            if (board[i].player == player) return static_cast<int>(i) + 1;
+        const auto it = boards_.find(code);
+        if (it == boards_.end()) return 0;
+        const auto ranked = sortedEntries(it->second);
+        for (std::size_t i = 0; i < ranked.size(); ++i) {
+            if (ranked[i].player == player) return static_cast<int>(i) + 1;
         }
         return 0;
     }
 
-    /// Number of ranked players on a level.
     std::size_t count(const std::string& code) const {
-        auto it = m_scores.find(code);
-        return it == m_scores.end() ? 0 : it->second.size();
+        const auto it = boards_.find(code);
+        return it == boards_.end() ? 0 : it->second.entries.size();
     }
 
-    /// The stored level JSON for a code (needed to bind/verify a ghost share, #272).
     bool levelJson(const std::string& code, std::string& out) const {
-        auto it = m_levels.find(code);
-        if (it == m_levels.end()) return false;
-        out = it->second;
+        const auto it = boards_.find(code);
+        if (it == boards_.end()) return false;
+        out = it->second.json;
         return true;
     }
 
-    /// The best (ranked) trace a player submitted on a level, for ghost playback (#272).
     bool bestTrace(const std::string& code, const std::string& player, RunTrace& out) const {
-        auto lit = m_bestTraces.find(code);
-        if (lit == m_bestTraces.end()) return false;
-        auto pit = lit->second.find(player);
-        if (pit == lit->second.end()) return false;
-        out = pit->second;
+        const auto bit = boards_.find(code);
+        if (bit == boards_.end()) return false;
+        const auto tit = bit->second.traces.find(player);
+        if (tit == bit->second.traces.end()) return false;
+        out = tit->second;
         return true;
     }
 
-    /// The best trace of the @p rank-th (1-based) player on a level, plus their name.
     bool ghostForRank(const std::string& code, int rank, RunTrace& out, std::string& player) const {
         if (rank < 1) return false;
-        const std::vector<ScoreEntry> board = top(code, kMaxInputs);
-        if (static_cast<std::size_t>(rank) > board.size()) return false;
-        player = board[static_cast<std::size_t>(rank - 1)].player;
-        return bestTrace(code, player, out);
+        const auto it = boards_.find(code);
+        if (it == boards_.end()) return false;
+        const auto ranked = sortedEntries(it->second);
+        if (static_cast<std::size_t>(rank) > ranked.size()) return false;
+        player = ranked[static_cast<std::size_t>(rank - 1)].player;
+        const auto tit = it->second.traces.find(player);
+        if (tit == it->second.traces.end()) return false;
+        out = tit->second;
+        return true;
     }
 
 private:
-    static bool rankLess(const ScoreEntry& a, const ScoreEntry& b) {
-        if (a.clearTime != b.clearTime) return a.clearTime < b.clearTime;
-        if (a.submittedAt != b.submittedAt) return a.submittedAt < b.submittedAt; // earlier ranks higher
-        return a.player < b.player;
+    struct LevelBoard {
+        std::string json;
+        int par = -1;
+        std::vector<ScoreEntry> entries;
+        std::unordered_map<std::string, RunTrace> traces;
+    };
+
+    static std::vector<ScoreEntry> sortedEntries(const LevelBoard& board) {
+        auto out = board.entries;
+        std::sort(out.begin(), out.end(), [](const ScoreEntry& a, const ScoreEntry& b) {
+            if (a.clearTime != b.clearTime) return a.clearTime < b.clearTime;
+            if (a.submittedAt != b.submittedAt) return a.submittedAt < b.submittedAt;
+            return a.player < b.player;
+        });
+        return out;
     }
 
-    static const std::size_t kMaxInputs = 1000000;
-    double m_fixedDt;
-    StarConfig m_starCfg{}; ///< star-rating tunables applied at submit time (#346).
-    bool m_enforceFairness{false};
-    std::string m_lastRegisterReason;
-    std::unordered_map<std::string, int> m_par; ///< solver par per fair level (when enforced).
-    std::unordered_map<std::string, std::string> m_levels;
-    std::unordered_map<std::string, std::vector<ScoreEntry>> m_scores;
-    // Best trace per (level, player) for ghost replays (issue #272). Kept in step with
-    // m_scores: written only when a submission improves the player's ranked time.
-    std::unordered_map<std::string, std::unordered_map<std::string, RunTrace>> m_bestTraces;
+    static constexpr std::size_t kMaxTraceSteps = 1000000;
+    double fixedDt_;
+    StarConfig starCfg_{};
+    bool enforceFairness_ = false;
+    std::string lastRegisterReason_;
+    std::unordered_map<std::string, LevelBoard> boards_;
 };
 
-} // namespace game
-} // namespace IKore
+} // namespace IKore::game

@@ -1,100 +1,85 @@
 #pragma once
 
-#include "game/DungeonGame.h" // DungeonGame, GameInput, GameStatus
-#include "game/Solver.h"      // solve, SolveResult
+#include "game/DungeonGame.h"
+#include "game/Solver.h"
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
-/**
- * @file AiOpponent.h
- * @brief Deterministic AI opponent for Versus / FFA (issue #357).
- *
- * A bot that turns the Solver (#316) into a per-tick GameInput stream so a human can face the
- * engine and the result still replay-verifies. The Solver is the oracle: the bot only plays a
- * level it proves solvable, and the optimal par sizes the difficulty budget. It then steers
- * toward the nearest objective - the closest uncollected coin, then the exit - which reliably
- * collects and clears (the solver route is what guarantees such a policy can win). Difficulty
- * tiers shape play with a seeded LCG: a tier-3 bot drives straight, while lower tiers hesitate
- * and occasionally jink, so they clear the same level more slowly. Fully deterministic (seed +
- * tier + level fix the stream, no wall clock, no std::rand), so a bot stream drops straight
- * into replayRun / replayFFA (#242/#318) as one player's inputs and a bot-vs-bot match
- * reproduces exactly. Header-only.
- */
-namespace IKore {
-namespace game {
+namespace IKore::game {
 
 struct BotConfig {
-    int tier{2};        ///< 1..3 difficulty; 3 = near-optimal, 1 = sloppy.
-    unsigned seed{1};   ///< fixes the (deterministic) hesitation/jink pattern.
+    int tier = 2; // 1 = sloppy, 2 = moderate, 3 = direct.
+    unsigned seed = 1;
 };
 
-namespace detail {
-/// A tiny deterministic PRNG (its own algorithm, so the stream is identical on any platform).
-struct BotLcg {
-    std::uint32_t s;
-    explicit BotLcg(unsigned seed) : s(seed ? seed : 1u) {}
-    std::uint32_t next() { s = s * 1664525u + 1013904223u; return s; }
-    int pct() { return static_cast<int>(next() % 100u); }
-};
-} // namespace detail
-
-/**
- * @brief A deterministic input stream that clears @p base by following the solver route,
- *        shaped by the bot's difficulty tier. Empty if the level is unsolvable.
- */
 inline std::vector<GameInput> botInputStream(const DungeonGame& base, const BotConfig& cfg,
                                              float dt = 1.0f / 60.0f, int maxSteps = 6000) {
-    std::vector<GameInput> out;
-    if (!solve(base).solvable) return out; // oracle: only play a winnable level
+    if (!solve(base).solvable) return {};
 
-    const int tier = cfg.tier < 1 ? 1 : (cfg.tier > 3 ? 3 : cfg.tier);
-    const int idleChance = tier >= 3 ? 0 : (tier == 2 ? 8 : 20);   // % chance to hesitate a frame
-    const int jinkChance = tier >= 3 ? 0 : (tier == 2 ? 0 : 6);    // % chance to veer for a frame
-    detail::BotLcg rng(cfg.seed * 2654435761u + static_cast<unsigned>(tier));
+    const int level = std::clamp(cfg.tier, 1, 3);
+    static constexpr int kIdlePct[3] = {20, 8, 0};
+    static constexpr int kVeerPct[3] = {6, 0, 0};
+    const int idleRate = kIdlePct[level - 1];
+    const int veerRate = kVeerPct[level - 1];
 
-    DungeonGame g = base;
-    for (int i = 0; i < maxSteps && g.status == GameStatus::Playing; ++i) {
-        // Aim at the nearest uncollected coin, else the exit.
-        ecs::Vec3 tgt = g.exitPosition;
-        float best = 1e30f;
-        for (const Coin& c : g.coins) {
-            if (c.collected) continue;
-            const float dx = c.position.x - g.playerPosition.x, dz = c.position.z - g.playerPosition.z;
-            const float d = dx * dx + dz * dz;
-            if (d < best) { best = d; tgt = c.position; }
+    const unsigned mixed = cfg.seed * 2654435761u + static_cast<unsigned>(level);
+    std::uint32_t prng = mixed ? mixed : 1u;
+    const auto rollPct = [&prng]() noexcept {
+        prng = prng * 1664525u + 1013904223u;
+        return static_cast<int>(prng % 100u);
+    };
+
+    DungeonGame sim = base;
+    std::vector<GameInput> stream;
+    for (int step = 0; step < maxSteps && sim.status == GameStatus::Playing; ++step) {
+        ecs::Vec3 goal = sim.exitPosition;
+        float nearestSq = 1e30f;
+        for (const auto& coin : sim.coins) {
+            if (coin.collected) continue;
+            const float dx = coin.position.x - sim.playerPosition.x;
+            const float dz = coin.position.z - sim.playerPosition.z;
+            const float dSq = dx * dx + dz * dz;
+            if (dSq < nearestSq) {
+                nearestSq = dSq;
+                goal = coin.position;
+            }
         }
-        GameInput in{tgt.x - g.playerPosition.x, tgt.z - g.playerPosition.z};
-        if (idleChance && rng.pct() < idleChance) {
-            in = GameInput{0.0f, 0.0f};                          // hesitate
-        } else if (jinkChance && rng.pct() < jinkChance) {
-            in = GameInput{-in.moveZ, in.moveX};                 // veer perpendicular a frame
+
+        GameInput cmd{goal.x - sim.playerPosition.x, goal.z - sim.playerPosition.z};
+        if (idleRate > 0 && rollPct() < idleRate) {
+            cmd = {};
+        } else if (veerRate > 0 && rollPct() < veerRate) {
+            cmd = {-cmd.moveZ, cmd.moveX};
         }
-        g.update(in, dt);
-        out.push_back(in);
+        sim.update(cmd, dt);
+        stream.push_back(cmd);
     }
-    return out;
+    return stream;
 }
 
-/// Outcome of running a bot stream against the level (for tests / tuning).
 struct BotRun {
-    bool won{false};
-    int steps{0};
+    bool won = false;
+    int steps = 0;
     std::vector<GameInput> inputs;
 };
 
-/// Generate a bot stream and report whether (and in how many steps) it clears @p base.
 inline BotRun runBot(const DungeonGame& base, const BotConfig& cfg, float dt = 1.0f / 60.0f) {
-    BotRun r;
-    r.inputs = botInputStream(base, cfg, dt);
-    DungeonGame g = base;
-    for (std::size_t i = 0; i < r.inputs.size(); ++i) {
-        g.update(r.inputs[i], dt);
-        if (g.won()) { r.won = true; r.steps = static_cast<int>(i) + 1; break; }
-        if (g.lost()) break;
+    BotRun result;
+    result.inputs = botInputStream(base, cfg, dt);
+    DungeonGame sim = base;
+    for (std::size_t idx = 0; idx < result.inputs.size(); ++idx) {
+        sim.update(result.inputs[idx], dt);
+        if (sim.won()) {
+            result.won = true;
+            result.steps = static_cast<int>(idx) + 1;
+            break;
+        }
+        if (sim.lost()) break;
     }
-    return r;
+    return result;
 }
 
-} // namespace game
-} // namespace IKore
+} // namespace IKore::game
