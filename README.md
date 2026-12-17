@@ -2,7 +2,7 @@
 
 > *From paper to playable.*
 
-**Charta is a C++17 / OpenGL engine that turns 2D and real-world data (OpenStreetMap / GeoJSON, TMX tilemaps, SVG floor plans, and photos of hand-drawn maps) into navigable 3D worlds. Those worlds run on a deterministic simulation that can be rewound, replayed and verified.** You feed it a map, a drawing or a photo. Then you play, simulate or script the result through the in-engine ImGui editor, Lua, or the header-only C++ cores.
+**Charta is a zero-dependency C++17 core + Android GLES3 game engine that turns 2D and real-world data (OpenStreetMap / GeoJSON, TMX tilemaps, SVG floor plans, and photos of hand-drawn maps) into navigable 3D worlds. Those worlds run on a deterministic simulation that can be rewound, replayed and verified.** You feed it a map, a drawing or a photo. Then you play, simulate, solve, or share the result through the `charta_core` C++17 library or the Doodlebound Android app.
 
 [![CI/CD Pipeline](https://github.com/KrasForge/Charta/actions/workflows/ci.yml/badge.svg)](https://github.com/KrasForge/Charta/actions/workflows/ci.yml)
 [![Unit Tests](https://github.com/KrasForge/Charta/actions/workflows/tests.yml/badge.svg)](https://github.com/KrasForge/Charta/actions/workflows/tests.yml)
@@ -17,17 +17,11 @@
 ## See It
 
 ```text
-$ g++ -std=c++17 -O2 -I src samples/vertical_slice_demo.cpp -o vertical_slice && ./vertical_slice
-Imported neighborhood: 2 buildings, 2 roads, 1 regions.
-Baked nav grid: 27 x 21 cells, 469 walkable.
-Goal at (49.0, 37.0); spawned 200 agents.
-After 2000 ticks: 199 of 200 agents reached the goal.
-Rewound to tick 1000: 194 agents had arrived by then.
-Replayed forward to tick 2000: 199 agents arrived (matches the first run: yes).
-Done.
+$ g++ -std=c++17 -O2 -I src tests/test_vertical_slice.cpp -o vertical_slice && ./vertical_slice
+All vertical-slice tests passed.
 ```
 
-*This sample imports a GeoJSON neighborhood and bakes a nav grid from it. It then routes a 200-agent crowd over flow fields, rewinds to tick 1000 and replays, and the replay matches the first run exactly. It needs no GPU, no window and no dependencies. Source: [`samples/vertical_slice_demo.cpp`](samples/vertical_slice_demo.cpp), built on [`src/game/VerticalSlice.h`](src/game/VerticalSlice.h).*
+*The vertical slice imports a GeoJSON neighborhood and bakes a nav grid from it. It then routes a 200-agent crowd over flow fields, rewinds to tick 1000 and replays, and the replay matches the first run exactly. It needs no GPU, no window and no dependencies. Source: [`tests/test_vertical_slice.cpp`](tests/test_vertical_slice.cpp), built on [`src/game/VerticalSlice.h`](src/game/VerticalSlice.h).*
 
 The same pipeline runs **Doodlebound**: you draw a dungeon on paper, photograph it and play it in 3D ([concept](PHONE_GAME_CONCEPT.md), [design](PHONE_GAME_DESIGN.md)). The Android build of it is described in the [runbook](docs/ANDROID_DEMO_RUNBOOK.md). Testers receive the [handoff guide](docs/ANDROID_DEMO_HANDOFF.md) with a signed build, the [evidence index](docs/evidence/ANDROID_EVIDENCE_INDEX.md) tracks what has been verified, and emulator screenshots are in [`docs/evidence/`](docs/evidence/).
 
@@ -68,9 +62,7 @@ The reasoning behind this direction is in [`EXPANSION_IDEAS.md`](EXPANSION_IDEAS
 
 ### Prerequisites
 
-- A C++17 compiler (GCC 13 / Clang / MSVC 2022) and CMake 3.10+
-- For the full engine build: OpenGL, X11 dev headers on Linux, and OpenAL (`sudo apt-get install libopenal-dev`)
-- GLFW, GLAD, GLM, stb_image, Assimp, Bullet3, Dear ImGui, Lua and sol2 are fetched automatically with `FetchContent`
+- A C++17 compiler (GCC / Clang / MSVC 2022) and CMake 3.16+ (zero external C++ dependencies)
 - Android only: JDK 17+, Android SDK 36, NDK 28.2.13676358 (see [`android/README.md`](android/README.md))
 
 ### Install / Run
@@ -78,46 +70,36 @@ The reasoning behind this direction is in [`EXPANSION_IDEAS.md`](EXPANSION_IDEAS
 ```bash
 git clone https://github.com/KrasForge/Charta.git && cd Charta
 
-# Fastest path: header-only cores, no dependencies, no GPU
-g++ -std=c++17 -O2 -I src samples/vertical_slice_demo.cpp -o vertical_slice && ./vertical_slice
-
-# Full engine (renderer, physics, audio, editor)
+# Configure, build charta_core + tools + 122 headless tests, and run CTest
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
+ctest --test-dir build -L headless --output-on-failure -j
 ```
-
-On Windows, add `-G "Visual Studio 17 2022"`. On macOS, add `-G Xcode`.
 
 ### Primary Interface(s)
 
 ```bash
-# Headless samples (CMake targets)
-cmake --build build --target sample_vertical_slice sample_doodle_runtime sample_benchmark_export
-./build/sample_doodle_runtime
-# Imported city: 1 buildings, 2 roads, 1 intersections
-# Playable world: 1 wall boxes, 1 coin(s), exit=yes
-# Solver: solvable=true par=175 reachableCoins=1/1
-# After 1315 steps: player entity at (44.25, 43.58), coins 1/1, WON
+# Headless performance regression gate
+./build/perf_gate --check tools/perf_baseline.csv --tolerance 0.75
 
 # Android debug APK (arm64-v8a + x86_64)
 cd android && ./gradlew --no-daemon :app:assembleDebug
 ```
 
-The C++ API lives in the `IKore::` namespace. The header-only cores (`src/core/sim`, `src/world`, `src/game`, `src/cv`) can be included directly with `-I src`. Gameplay can also be scripted in Lua with hot reload ([`docs/SCRIPTING.md`](docs/SCRIPTING.md)).
+The C++ API lives in the `IKore::` namespace. Link `charta_core` or include the header-only cores (`src/core/sim`, `src/world`, `src/game`, `src/cv`) directly with `-I src`.
 
 <details>
 <summary>Build targets, options, and environment variables</summary>
 
 | Option / Target | Default | Description |
 | :--- | :--- | :--- |
-| `headless_tests` | — | Builds every headless unit test (CTest label `headless`) |
+| `charta_core` | — | Zero-dependency C++17 static library + headers (`src/`) |
+| `headless_tests` | — | Builds all 122 headless unit tests (CTest label `headless`) |
 | `test_<name>` | — | One executable per test file in `tests/` |
-| `sample_vertical_slice` | — | Import → nav → crowd → rewind → replay |
-| `sample_doodle_runtime` | — | OSM → playable world → solver → ECS → scripted win |
-| `sample_benchmark_export` | — | Captures FPS, frame time and memory; exports CSV + JSON |
 | `perf_gate` | — | Ratio-normalized performance regression gate |
-| `render_golden`, `render_skinned_golden` | — | EGL surfaceless golden-image renderers |
-| `IKORE_RELEASE_VERSION` | `1.0.1-dev` | Version stamped into `ikore/Version.h`, packaging and the about screen |
+| `soak_extended` | — | Multi-seed long-session soak harness |
+| `CHARTA_BUILD_TESTS` | `ON` | Enable/disable building the headless test targets |
+| `IKORE_RELEASE_VERSION` | `1.0.1-dev` | Version stamped into `ikore/Version.h` |
 | `CMAKE_BUILD_TYPE` | — | Use `Release` for representative timings |
 | `DOODLEBOUND_KEYSTORE`, `DOODLEBOUND_KEY_ALIAS`, `DOODLEBOUND_STORE_PASSWORD`, `DOODLEBOUND_KEY_PASSWORD` | unset | Android release signing (release tasks fail without them) |
 | `DOODLEBOUND_VERSION_CODE`, `DOODLEBOUND_VERSION_NAME` | unset | Android release identifier |
@@ -290,8 +272,8 @@ Release history is in [`CHANGELOG.md`](CHANGELOG.md). Current development is on 
 
 ## Documentation, References & License
 
-* **Docs:** [Architecture map](docs/ARCHITECTURE.md) · [Developer guide: add a mechanic](docs/DEVELOPER_ADD_A_MECHANIC.md) · [Player guide](docs/PLAYER_GUIDE.md) · [Level format](docs/DOODLE_LEVEL_FORMAT.md) · [Scripting](docs/SCRIPTING.md) · [Android runbook](docs/ANDROID_DEMO_RUNBOOK.md) · per-subsystem notes in [`docs/`](docs/)
+* **Docs:** [Architecture map](docs/ARCHITECTURE.md) · [Developer guide: add a mechanic](docs/DEVELOPER_ADD_A_MECHANIC.md) · [Player guide](docs/PLAYER_GUIDE.md) · [Level format](docs/DOODLE_LEVEL_FORMAT.md) · [Android runbook](docs/ANDROID_DEMO_RUNBOOK.md) · per-subsystem notes in [`docs/`](docs/)
 * **Direction:** [`EXPANSION_IDEAS.md`](EXPANSION_IDEAS.md), [`PHONE_GAME_CONCEPT.md`](PHONE_GAME_CONCEPT.md), [`PHONE_GAME_DESIGN.md`](PHONE_GAME_DESIGN.md)
-* **References / Lineage:** GGPO-style rollback and input prediction (`src/net/Rollback.h`), flow-field crowd navigation built with one Dijkstra pass from the goal (`src/core/sim/Crowd.h`), and OpenStreetMap / GeoJSON as source data. Built on GLFW, GLAD, GLM, Dear ImGui, Bullet3, OpenAL, Assimp, stb_image, Lua and sol2.
+* **References / Lineage:** GGPO-style rollback and input prediction (`src/net/Rollback.h`), flow-field crowd navigation built with one Dijkstra pass from the goal (`src/core/sim/Crowd.h`), and OpenStreetMap / GeoJSON as source data. Zero external C++ dependencies in `charta_core` (plus Android GameActivity / GLES3 in `android/`).
 * **Contributing:** issues and PRs are welcome. Add a headless test under `tests/` for new core logic, since the cores are designed to be tested without a GL context.
 * **License:** Licensed under the [MIT License](LICENSE). © 2025 Ikey168.
