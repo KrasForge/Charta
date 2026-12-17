@@ -1,0 +1,10 @@
+prefix=@CMAKE_INSTALL_PREFIX@
+exec_prefix=${prefix}
+libdir=${exec_prefix}/@CMAKE_INSTALL_LIBDIR@
+includedir=${prefix}/@CMAKE_INSTALL_INCLUDEDIR@/charta
+
+Name: charta_core
+Description: Zero-dependency C++17 core for Charta (ECS, importers, CV, solver, sim, rollback)
+Version: @PROJECT_VERSION@
+Libs: -L${libdir} -lcharta_core
+Cflags: -I${includedir} -std=c++17

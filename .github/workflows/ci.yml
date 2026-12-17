@@ -27,3 +27,39 @@ jobs:
 
     - name: Run headless test suite
       run: ctest --test-dir build -C Release -L headless --output-on-failure --parallel 4
+
+    - name: Install Charta::core and verify external consumer (find_package)
+      shell: bash
+      run: |
+        cmake --install build --config Release --prefix install-prefix
+        mkdir -p consumer-smoke
+        cat > consumer-smoke/CMakeLists.txt << 'EOF'
+        cmake_minimum_required(VERSION 3.16)
+        project(charta_consumer_smoke LANGUAGES CXX)
+        find_package(Charta REQUIRED)
+        add_executable(smoke main.cpp)
+        target_link_libraries(smoke PRIVATE Charta::core)
+        EOF
+        cat > consumer-smoke/main.cpp << 'EOF'
+        #include "core/EventSystem.h"
+        #include "game/LevelShare.h"
+        #include "ikore/Version.h"
+        #include <cstdio>
+        int main() {
+            const auto code = IKore::game::encodeShare("{\"format\":\"doodle-level\",\"version\":1}");
+            const auto dec = IKore::game::decodeShare(code);
+            if (!dec.ok) return 1;
+            auto& bus = IKore::EventSystem::getInstance();
+            bus.clear();
+            if (!IKore::version::kString || IKore::version::kMajor < 1) return 2;
+            std::printf("consumer smoke ok (%s, %s)\n", IKore::version::kString, dec.code.c_str());
+            return 0;
+        }
+        EOF
+        cmake -S consumer-smoke -B consumer-build -DCMAKE_PREFIX_PATH="$PWD/install-prefix" -DCMAKE_BUILD_TYPE=Release
+        cmake --build consumer-build --config Release
+        if [ -f consumer-build/Release/smoke.exe ]; then
+          ./consumer-build/Release/smoke.exe
+        else
+          ./consumer-build/smoke
+        fi
