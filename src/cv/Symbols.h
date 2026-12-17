@@ -1,264 +1,216 @@
 #pragma once
 
 #include "cv/Image.h"
-#include "cv/Vectorize.h" // Mask
+#include "cv/Vectorize.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <utility>
 #include <vector>
 
-/**
- * @file Symbols.h
- * @brief Tier-1 symbol recognition: color-class + shape-subtype (issue #169).
- *
- * Milestone 16. Classifies the drawn symbols in a (rectified) image into the
- * Tier-1 vocabulary - start, exit, coin, enemy - and maps them to game objects:
- *   - Color class is the primary discriminator (green=start/player, red=enemy,
- *     yellow=coin, blue=exit), by hue with a saturation gate.
- *   - Shape subtype (from the blob fill ratio: square / circle / triangle / cross)
- *     is recorded and folds into the confidence.
- * A low-confidence or unrecognizable mark falls back to a sensible default object
- * rather than failing.
- *
- * Pure pixel logic on the dependency-free Image / Mask (no OpenCV), unit-testable
- * headless. Header-only.
- */
-namespace IKore {
-namespace cv {
+namespace IKore::cv {
 
 enum class ColorClass { Green, Red, Yellow, Blue, Unknown };
 enum class ShapeClass { Circle, Square, Triangle, Cross, Unknown };
 
-/// The game object a color class maps to (matching the LevelSpec spawn vocabulary).
-inline const char* colorObject(ColorClass c) {
-    switch (c) {
-        case ColorClass::Green: return "player"; // start
+inline const char* colorObject(ColorClass cls) noexcept {
+    switch (cls) {
+        case ColorClass::Green: return "player";
         case ColorClass::Red: return "enemy";
         case ColorClass::Yellow: return "coin";
         case ColorClass::Blue: return "exit";
-        default: return "";
+        case ColorClass::Unknown: break;
     }
+    return "";
 }
 
-/**
- * @brief Extended color+shape vocabulary (#334/#319/#320): the square shape keeps the
- *        Tier-1 mapping (green=player, red=enemy, yellow=coin, blue=exit), and the other
- *        shapes select the richer drawable types the DungeonGame now understands. The
- *        returned strings are exactly loadGame()'s spawn vocabulary.
- *
- *   red    circle -> enemy_flee   triangle -> enemy_ranged  cross -> enemy_patrol
- *   yellow triangle -> key
- *   blue   triangle -> lockeddoor cross -> switch
- *   green  triangle -> toggle     cross -> hazard
- */
-inline const char* extendedObject(ColorClass c, ShapeClass s) {
-    switch (c) {
-        case ColorClass::Green:
-            if (s == ShapeClass::Triangle) return "toggle";
-            if (s == ShapeClass::Cross) return "hazard";
-            return "player";
-        case ColorClass::Red:
-            if (s == ShapeClass::Circle) return "enemy_flee";
-            if (s == ShapeClass::Triangle) return "enemy_ranged";
-            if (s == ShapeClass::Cross) return "enemy_patrol";
-            return "enemy";
-        case ColorClass::Yellow:
-            if (s == ShapeClass::Triangle) return "key";
-            return "coin";
-        case ColorClass::Blue:
-            if (s == ShapeClass::Triangle) return "lockeddoor";
-            if (s == ShapeClass::Cross) return "switch";
-            return "exit";
-        default:
-            return "";
+inline const char* extendedObject(ColorClass cls, ShapeClass shape) noexcept {
+    if (cls == ColorClass::Green) {
+        if (shape == ShapeClass::Triangle) return "toggle";
+        if (shape == ShapeClass::Cross) return "hazard";
+        return "player";
     }
+    if (cls == ColorClass::Red) {
+        if (shape == ShapeClass::Circle) return "enemy_flee";
+        if (shape == ShapeClass::Triangle) return "enemy_ranged";
+        if (shape == ShapeClass::Cross) return "enemy_patrol";
+        return "enemy";
+    }
+    if (cls == ColorClass::Yellow) {
+        return shape == ShapeClass::Triangle ? "key" : "coin";
+    }
+    if (cls == ColorClass::Blue) {
+        if (shape == ShapeClass::Triangle) return "lockeddoor";
+        if (shape == ShapeClass::Cross) return "switch";
+        return "exit";
+    }
+    return "";
 }
 
 struct ColorScore {
-    ColorClass cls{ColorClass::Unknown};
-    float confidence{0.0f};
+    ColorClass cls = ColorClass::Unknown;
+    float confidence = 0.0f;
 };
 
-/// Classify an RGB color into a Tier-1 color class (hue nearest-reference + sat).
-inline ColorScore classifyColor(int R, int G, int B) {
-    const float r = static_cast<float>(R), g = static_cast<float>(G), b = static_cast<float>(B);
-    const float mx = std::max({r, g, b});
-    const float mn = std::min({r, g, b});
-    const float sat = mx > 0.0f ? (mx - mn) / mx : 0.0f;
-    if (mx < 50.0f || sat < 0.25f) return {ColorClass::Unknown, 0.0f}; // too dark or gray
+inline ColorScore classifyColor(int rInt, int gInt, int bInt) noexcept {
+    const float r = static_cast<float>(rInt);
+    const float g = static_cast<float>(gInt);
+    const float b = static_cast<float>(bInt);
+    const float hi = std::max({r, g, b});
+    const float lo = std::min({r, g, b});
+    const float span = hi - lo;
+    const float sat = hi > 0.0f ? span / hi : 0.0f;
+    if (hi < 50.0f || sat < 0.25f) return {};
 
-    const float d = mx - mn;
-    float h = 0.0f;
-    if (mx == r) h = 60.0f * std::fmod((g - b) / d, 6.0f);
-    else if (mx == g) h = 60.0f * ((b - r) / d + 2.0f);
-    else h = 60.0f * ((r - g) / d + 4.0f);
-    if (h < 0.0f) h += 360.0f;
+    float hue = 0.0f;
+    if (hi == r) hue = 60.0f * std::fmod((g - b) / span, 6.0f);
+    else if (hi == g) hue = 60.0f * ((b - r) / span + 2.0f);
+    else hue = 60.0f * ((r - g) / span + 4.0f);
+    if (hue < 0.0f) hue += 360.0f;
 
-    const std::pair<float, ColorClass> refs[4] = {{0.0f, ColorClass::Red},
-                                                  {60.0f, ColorClass::Yellow},
-                                                  {120.0f, ColorClass::Green},
-                                                  {240.0f, ColorClass::Blue}};
-    float best = 1e9f;
-    ColorClass bc = ColorClass::Unknown;
-    for (const std::pair<float, ColorClass>& rf : refs) {
-        float dd = std::fabs(h - rf.first);
-        dd = std::min(dd, 360.0f - dd);
-        if (dd < best) {
-            best = dd;
-            bc = rf.second;
+    static constexpr std::pair<float, ColorClass> kAnchors[4] = {
+        {0.0f, ColorClass::Red},
+        {60.0f, ColorClass::Yellow},
+        {120.0f, ColorClass::Green},
+        {240.0f, ColorClass::Blue},
+    };
+    float bestDelta = 1e9f;
+    ColorClass pick = ColorClass::Unknown;
+    for (const auto& [refHue, cls] : kAnchors) {
+        float d = std::fabs(hue - refHue);
+        d = std::min(d, 360.0f - d);
+        if (d < bestDelta) {
+            bestDelta = d;
+            pick = cls;
         }
     }
-    const float hueConf = std::max(0.0f, 1.0f - best / 45.0f);
-    const float satConf = std::min(1.0f, (sat - 0.2f) / 0.5f);
-    const float conf = std::max(0.0f, std::min(1.0f, hueConf * satConf));
-    if (conf <= 0.0f) return {ColorClass::Unknown, 0.0f};
-    return {bc, conf};
+    const float hueScore = std::max(0.0f, 1.0f - bestDelta / 45.0f);
+    const float satScore = std::min(1.0f, (sat - 0.2f) / 0.5f);
+    const float score = std::clamp(hueScore * satScore, 0.0f, 1.0f);
+    return score > 0.0f ? ColorScore{pick, score} : ColorScore{};
 }
 
 struct ShapeScore {
-    ShapeClass cls{ShapeClass::Unknown};
-    float confidence{0.0f};
+    ShapeClass cls = ShapeClass::Unknown;
+    float confidence = 0.0f;
 };
 
-/// Classify a blob's shape from its fill ratio (area / bounding-box area).
-inline ShapeScore classifyShape(int bboxW, int bboxH, int area) {
-    if (bboxW <= 0 || bboxH <= 0) return {ShapeClass::Unknown, 0.0f};
+inline ShapeScore classifyShape(int bboxW, int bboxH, int area) noexcept {
+    if (bboxW <= 0 || bboxH <= 0) return {};
     const float fill = static_cast<float>(area) / static_cast<float>(bboxW * bboxH);
-    const std::pair<float, ShapeClass> cands[4] = {{1.0f, ShapeClass::Square},
-                                                   {0.785f, ShapeClass::Circle},
-                                                   {0.5f, ShapeClass::Triangle},
-                                                   {0.38f, ShapeClass::Cross}};
-    float best = 1e9f;
-    ShapeClass bc = ShapeClass::Unknown;
-    for (const std::pair<float, ShapeClass>& c : cands) {
-        const float dd = std::fabs(fill - c.first);
-        if (dd < best) {
-            best = dd;
-            bc = c.second;
+    static constexpr std::pair<float, ShapeClass> kTargets[4] = {
+        {1.0f, ShapeClass::Square},
+        {0.785f, ShapeClass::Circle},
+        {0.5f, ShapeClass::Triangle},
+        {0.38f, ShapeClass::Cross},
+    };
+    float bestDiff = 1e9f;
+    ShapeClass pick = ShapeClass::Unknown;
+    for (const auto& [target, cls] : kTargets) {
+        if (const float diff = std::fabs(fill - target); diff < bestDiff) {
+            bestDiff = diff;
+            pick = cls;
         }
     }
-    return {bc, std::max(0.0f, 1.0f - best / 0.2f)};
+    return {pick, std::max(0.0f, 1.0f - bestDiff / 0.2f)};
 }
 
 struct SymbolResult {
-    std::string object;              ///< game object (or the default on low confidence).
-    ColorClass color{ColorClass::Unknown};
-    ShapeClass shape{ShapeClass::Unknown};
-    float confidence{0.0f};
-    bool lowConfidence{false};       ///< true when it fell back to the default.
+    std::string object;
+    ColorClass color = ColorClass::Unknown;
+    ShapeClass shape = ShapeClass::Unknown;
+    float confidence = 0.0f;
+    bool lowConfidence = false;
 };
 
-/// Recognize a symbol from its average color and blob shape. Falls back to
-/// @p defaultObject when the color is unknown or the combined confidence is low.
 inline SymbolResult recognizeSymbol(int r, int g, int b, int bboxW, int bboxH, int area,
                                     const std::string& defaultObject = "coin",
                                     float minConfidence = 0.35f) {
-    const ColorScore cs = classifyColor(r, g, b);
-    const ShapeScore sh = classifyShape(bboxW, bboxH, area);
-    SymbolResult out;
-    out.color = cs.cls;
-    out.shape = sh.cls;
-    if (cs.cls == ColorClass::Unknown) {
-        out.object = defaultObject;
-        out.confidence = cs.confidence;
-        out.lowConfidence = true;
-        return out;
+    const ColorScore col = classifyColor(r, g, b);
+    const ShapeScore shp = classifyShape(bboxW, bboxH, area);
+    SymbolResult res;
+    res.color = col.cls;
+    res.shape = shp.cls;
+    if (col.cls == ColorClass::Unknown) {
+        res.object = defaultObject;
+        res.confidence = col.confidence;
+        res.lowConfidence = true;
+        return res;
     }
-    const float conf = 0.7f * cs.confidence + 0.3f * sh.confidence;
-    out.confidence = conf;
-    if (conf < minConfidence) {
-        out.object = defaultObject;
-        out.lowConfidence = true;
-        return out;
-    }
-    out.object = colorObject(cs.cls);
-    out.lowConfidence = false;
-    return out;
+    res.confidence = 0.7f * col.confidence + 0.3f * shp.confidence;
+    res.lowConfidence = res.confidence < minConfidence;
+    res.object = res.lowConfidence ? defaultObject : colorObject(col.cls);
+    return res;
 }
 
 struct SymbolInstance {
-    float cx{0.0f};
-    float cy{0.0f};
-    int minX{0}, minY{0}, maxX{0}, maxY{0};
-    int area{0};
+    float cx = 0.0f;
+    float cy = 0.0f;
+    int minX = 0;
+    int minY = 0;
+    int maxX = 0;
+    int maxY = 0;
+    int area = 0;
     SymbolResult result;
 };
 
 struct SymbolOptions {
-    float minSaturation{0.25f};
-    int minArea{20};
-    std::string defaultObject{"coin"};
-    float minConfidence{0.35f};
+    float minSaturation = 0.25f;
+    int minArea = 20;
+    std::string defaultObject = "coin";
+    float minConfidence = 0.35f;
 };
 
-/// Detect and classify all colored symbol blobs in @p img (needs 3+ channels).
 inline std::vector<SymbolInstance> detectSymbols(const Image& img, const SymbolOptions& opt = {}) {
-    std::vector<SymbolInstance> out;
-    if (img.channels < 3 || img.width <= 0 || img.height <= 0) return out;
+    std::vector<SymbolInstance> found;
+    if (img.channels < 3 || img.width <= 0 || img.height <= 0) return found;
 
-    auto colored = [&](int x, int y) {
-        const float r = img.at(x, y, 0), g = img.at(x, y, 1), b = img.at(x, y, 2);
-        const float mx = std::max({r, g, b});
-        const float mn = std::min({r, g, b});
-        const float sat = mx > 0.0f ? (mx - mn) / mx : 0.0f;
-        return mx >= 50.0f && sat >= opt.minSaturation;
+    const auto isChromatic = [&](int x, int y) noexcept {
+        const float r = img.at(x, y, 0);
+        const float g = img.at(x, y, 1);
+        const float b = img.at(x, y, 2);
+        const float hi = std::max({r, g, b});
+        const float lo = std::min({r, g, b});
+        return hi >= 50.0f && (hi - lo) / hi >= opt.minSaturation;
     };
 
-    Mask visited(img.width, img.height);
-    const int dx8[8] = {1, -1, 0, 0, 1, 1, -1, -1};
-    const int dy8[8] = {0, 0, 1, -1, 1, -1, 1, -1};
-    std::vector<int> stack;
-    for (int y = 0; y < img.height; ++y) {
-        for (int x = 0; x < img.width; ++x) {
-            if (!colored(x, y) || visited.get(x, y)) continue;
-            stack.clear();
-            stack.push_back(y * img.width + x);
-            visited.set(x, y, 1);
-            long sumR = 0, sumG = 0, sumB = 0;
-            int area = 0, minX = x, minY = y, maxX = x, maxY = y;
-            double sx = 0, sy = 0;
-            while (!stack.empty()) {
-                const int cell = stack.back();
-                stack.pop_back();
-                const int cxx = cell % img.width, cyy = cell / img.width;
-                ++area;
-                sumR += img.at(cxx, cyy, 0);
-                sumG += img.at(cxx, cyy, 1);
-                sumB += img.at(cxx, cyy, 2);
-                sx += cxx;
-                sy += cyy;
-                minX = std::min(minX, cxx);
-                minY = std::min(minY, cyy);
-                maxX = std::max(maxX, cxx);
-                maxY = std::max(maxY, cyy);
-                for (int i = 0; i < 8; ++i) {
-                    const int ax = cxx + dx8[i], ay = cyy + dy8[i];
-                    if (ax < 0 || ay < 0 || ax >= img.width || ay >= img.height) continue;
-                    if (visited.get(ax, ay) || !colored(ax, ay)) continue;
-                    visited.set(ax, ay, 1);
-                    stack.push_back(ay * img.width + ax);
-                }
-            }
-            if (area < opt.minArea) continue;
-            SymbolInstance s;
-            s.area = area;
-            s.minX = minX;
-            s.minY = minY;
-            s.maxX = maxX;
-            s.maxY = maxY;
-            s.cx = static_cast<float>(sx / area);
-            s.cy = static_cast<float>(sy / area);
-            s.result = recognizeSymbol(static_cast<int>(sumR / area), static_cast<int>(sumG / area),
-                                       static_cast<int>(sumB / area), maxX - minX + 1, maxY - minY + 1,
-                                       area, opt.defaultObject, opt.minConfidence);
-            out.push_back(std::move(s));
-        }
-    }
-    return out;
+    detail::forEachComponent8(img.width, img.height, isChromatic,
+                              [&](const std::vector<std::pair<int, int>>& blob) {
+                                  const int area = static_cast<int>(blob.size());
+                                  if (area < opt.minArea) return;
+                                  long sumR = 0, sumG = 0, sumB = 0;
+                                  double sumX = 0.0, sumY = 0.0;
+                                  int xLo = blob[0].first, xHi = blob[0].first;
+                                  int yLo = blob[0].second, yHi = blob[0].second;
+                                  for (const auto& [x, y] : blob) {
+                                      sumR += img.at(x, y, 0);
+                                      sumG += img.at(x, y, 1);
+                                      sumB += img.at(x, y, 2);
+                                      sumX += x;
+                                      sumY += y;
+                                      xLo = std::min(xLo, x);
+                                      xHi = std::max(xHi, x);
+                                      yLo = std::min(yLo, y);
+                                      yHi = std::max(yHi, y);
+                                  }
+                                  SymbolInstance inst;
+                                  inst.cx = static_cast<float>(sumX / area);
+                                  inst.cy = static_cast<float>(sumY / area);
+                                  inst.minX = xLo;
+                                  inst.minY = yLo;
+                                  inst.maxX = xHi;
+                                  inst.maxY = yHi;
+                                  inst.area = area;
+                                  inst.result = recognizeSymbol(
+                                      static_cast<int>(sumR / area), static_cast<int>(sumG / area),
+                                      static_cast<int>(sumB / area), xHi - xLo + 1, yHi - yLo + 1, area,
+                                      opt.defaultObject, opt.minConfidence);
+                                  found.push_back(std::move(inst));
+                              });
+    return found;
 }
 
-} // namespace cv
-} // namespace IKore
+} // namespace IKore::cv

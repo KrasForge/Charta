@@ -1,302 +1,278 @@
 #pragma once
 
 #include "cv/Image.h"
-#include "cv/Rectify.h" // cv::Point
+#include "cv/Rectify.h"
 
+#include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <utility>
 #include <vector>
 
-/**
- * @file Vectorize.h
- * @brief Binarize/clean + wall vectorization with angle/grid snap (issue #167).
- *
- * Milestone 16. Turns a (rectified) grayscale drawing of hand-drawn wall lines
- * into clean, snapped vector polylines:
- *   grayscale -> adaptive threshold -> denoise (drop small specks) -> thin
- *   (Zhang-Suen skeleton) -> trace polylines -> simplify (Douglas-Peucker) ->
- *   snap each segment to 0/45/90 degrees and the grid.
- *
- * Pure math on the dependency-free Image (no OpenCV), so it is unit-testable
- * headless. The resulting polylines feed the M15 LevelSpec / scene converter.
- * Header-only.
- */
-namespace IKore {
-namespace cv {
+namespace IKore::cv {
 
 using Polyline = std::vector<Point>;
 
-/// A binary ink mask (1 = ink, 0 = background).
 struct Mask {
-    int width{0};
-    int height{0};
+    int width = 0;
+    int height = 0;
     std::vector<std::uint8_t> px;
 
-    Mask(int w, int h) : width(w), height(h), px(static_cast<std::size_t>(w) * h, 0) {}
-    std::uint8_t get(int x, int y) const {
+    Mask() = default;
+    Mask(int w, int h)
+        : width(w), height(h), px(w > 0 && h > 0 ? static_cast<std::size_t>(w) * h : 0, 0) {}
+
+    std::uint8_t get(int x, int y) const noexcept {
         if (x < 0 || y < 0 || x >= width || y >= height) return 0;
         return px[static_cast<std::size_t>(y) * width + x];
     }
-    void set(int x, int y, std::uint8_t v) {
+
+    void set(int x, int y, std::uint8_t v) noexcept {
         if (x >= 0 && y >= 0 && x < width && y < height) px[static_cast<std::size_t>(y) * width + x] = v;
     }
-    int count() const {
-        int n = 0;
-        for (std::uint8_t v : px) n += (v != 0);
-        return n;
+
+    int count() const noexcept {
+        return static_cast<int>(
+            std::count_if(px.begin(), px.end(), [](std::uint8_t v) { return v != 0; }));
     }
 };
 
-/// Adaptive threshold: ink where a pixel is darker than its local mean minus @p c.
+namespace detail {
+
+inline constexpr int kNb8X[8] = {1, -1, 0, 0, 1, 1, -1, -1};
+inline constexpr int kNb8Y[8] = {0, 0, 1, -1, 1, -1, 1, -1};
+
+template <typename Pred, typename Fn>
+void forEachComponent8(int w, int h, Pred&& active, Fn&& onComponent) {
+    if (w <= 0 || h <= 0) return;
+    Mask seen(w, h);
+    std::vector<std::pair<int, int>> frontier;
+    std::vector<std::pair<int, int>> comp;
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            if (!active(x, y) || seen.get(x, y)) continue;
+            frontier.clear();
+            comp.clear();
+            frontier.emplace_back(x, y);
+            seen.set(x, y, 1);
+            while (!frontier.empty()) {
+                const auto [cx, cy] = frontier.back();
+                frontier.pop_back();
+                comp.emplace_back(cx, cy);
+                for (int d = 0; d < 8; ++d) {
+                    const int nx = cx + kNb8X[d];
+                    const int ny = cy + kNb8Y[d];
+                    if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+                    if (!seen.get(nx, ny) && active(nx, ny)) {
+                        seen.set(nx, ny, 1);
+                        frontier.emplace_back(nx, ny);
+                    }
+                }
+            }
+            onComponent(comp);
+        }
+    }
+}
+
+inline void rdpMark(const Polyline& pts, std::size_t lo, std::size_t hi, float eps,
+                    std::vector<std::uint8_t>& keep) {
+    if (hi <= lo + 1) return;
+    const float dx = pts[hi].x - pts[lo].x;
+    const float dy = pts[hi].y - pts[lo].y;
+    const float segLen = std::sqrt(dx * dx + dy * dy);
+    float farthest = -1.0f;
+    std::size_t split = lo;
+
+    for (std::size_t i = lo + 1; i < hi; ++i) {
+        const float px = pts[i].x - pts[lo].x;
+        const float py = pts[i].y - pts[lo].y;
+        const float dist = segLen < 1e-6f ? std::sqrt(px * px + py * py)
+                                          : std::fabs(px * dy - py * dx) / segLen;
+        if (dist > farthest) {
+            farthest = dist;
+            split = i;
+        }
+    }
+    if (farthest > eps && split > lo) {
+        keep[split] = 1;
+        rdpMark(pts, lo, split, eps, keep);
+        rdpMark(pts, split, hi, eps, keep);
+    }
+}
+
+inline float quantize(float v, float step) noexcept {
+    return step > 0.0f ? std::round(v / step) * step : v;
+}
+
+} // namespace detail
+
 inline Mask binarizeAdaptive(const Image& img, int radius = 6, float c = 10.0f) {
-    Mask m(img.width, img.height);
+    Mask out(img.width, img.height);
+    if (img.width <= 0 || img.height <= 0) return out;
+    const charta_internal::LumIntegral integral(img);
     for (int y = 0; y < img.height; ++y) {
         for (int x = 0; x < img.width; ++x) {
-            float sum = 0.0f;
-            int n = 0;
-            for (int dy = -radius; dy <= radius; ++dy) {
-                for (int dx = -radius; dx <= radius; ++dx) {
-                    const int xx = x + dx, yy = y + dy;
-                    if (img.inBounds(xx, yy)) {
-                        sum += img.luminance(xx, yy);
-                        ++n;
-                    }
-                }
-            }
-            const float mean = n > 0 ? sum / n : 0.0f;
-            if (img.luminance(x, y) < mean - c) m.set(x, y, 1);
+            if (img.luminance(x, y) < integral.boxMean(x, y, radius) - c) out.set(x, y, 1);
         }
     }
-    return m;
+    return out;
 }
 
-/// Remove connected ink components smaller than @p minArea (8-connected).
 inline void denoise(Mask& m, int minArea = 12) {
-    Mask visited(m.width, m.height);
-    const int dx8[8] = {1, -1, 0, 0, 1, 1, -1, -1};
-    const int dy8[8] = {0, 0, 1, -1, 1, -1, 1, -1};
-    std::vector<std::pair<int, int>> stack, comp;
-    for (int y = 0; y < m.height; ++y) {
-        for (int x = 0; x < m.width; ++x) {
-            if (!m.get(x, y) || visited.get(x, y)) continue;
-            stack.clear();
-            comp.clear();
-            stack.push_back({x, y});
-            visited.set(x, y, 1);
-            while (!stack.empty()) {
-                const std::pair<int, int> p = stack.back();
-                stack.pop_back();
-                comp.push_back(p);
-                for (int i = 0; i < 8; ++i) {
-                    const int ax = p.first + dx8[i], ay = p.second + dy8[i];
-                    if (m.get(ax, ay) && !visited.get(ax, ay)) {
-                        visited.set(ax, ay, 1);
-                        stack.push_back({ax, ay});
-                    }
-                }
-            }
+    detail::forEachComponent8(
+        m.width, m.height, [&](int x, int y) { return m.get(x, y) != 0; },
+        [&](const std::vector<std::pair<int, int>>& comp) {
             if (static_cast<int>(comp.size()) < minArea) {
-                for (const std::pair<int, int>& p : comp) m.set(p.first, p.second, 0);
+                for (const auto& [x, y] : comp) m.set(x, y, 0);
             }
-        }
-    }
+        });
 }
 
-/// Zhang-Suen thinning: reduce ink strokes to a 1-pixel-wide skeleton.
-inline Mask thinZhangSuen(const Mask& input) {
-    Mask m = input;
-    std::vector<std::pair<int, int>> toDelete;
-    bool changed = true;
-    while (changed) {
-        changed = false;
-        for (int step = 0; step < 2; ++step) {
-            toDelete.clear();
-            for (int y = 1; y < m.height - 1; ++y) {
-                for (int x = 1; x < m.width - 1; ++x) {
-                    if (!m.get(x, y)) continue;
-                    const int p2 = m.get(x, y - 1), p3 = m.get(x + 1, y - 1), p4 = m.get(x + 1, y),
-                              p5 = m.get(x + 1, y + 1), p6 = m.get(x, y + 1), p7 = m.get(x - 1, y + 1),
-                              p8 = m.get(x - 1, y), p9 = m.get(x - 1, y - 1);
-                    const int b = p2 + p3 + p4 + p5 + p6 + p7 + p8 + p9;
-                    if (b < 2 || b > 6) continue;
-                    const int seq[9] = {p2, p3, p4, p5, p6, p7, p8, p9, p2};
-                    int a = 0;
-                    for (int i = 0; i < 8; ++i) {
-                        if (seq[i] == 0 && seq[i + 1] == 1) ++a;
+inline Mask thinZhangSuen(const Mask& src) {
+    Mask sk = src;
+    std::vector<std::pair<int, int>> drop;
+    bool modified = true;
+    while (modified) {
+        modified = false;
+        for (int phase = 0; phase < 2; ++phase) {
+            drop.clear();
+            for (int y = 1; y < sk.height - 1; ++y) {
+                for (int x = 1; x < sk.width - 1; ++x) {
+                    if (!sk.get(x, y)) continue;
+                    const int ring[8] = {
+                        sk.get(x, y - 1),     sk.get(x + 1, y - 1), sk.get(x + 1, y),
+                        sk.get(x + 1, y + 1), sk.get(x, y + 1),     sk.get(x - 1, y + 1),
+                        sk.get(x - 1, y),     sk.get(x - 1, y - 1),
+                    };
+                    int sum = 0;
+                    int transitions = 0;
+                    for (int k = 0; k < 8; ++k) {
+                        sum += ring[k];
+                        if (ring[k] == 0 && ring[(k + 1) & 7] == 1) ++transitions;
                     }
-                    if (a != 1) continue;
-                    if (step == 0) {
-                        if (p2 * p4 * p6 != 0) continue;
-                        if (p4 * p6 * p8 != 0) continue;
-                    } else {
-                        if (p2 * p4 * p8 != 0) continue;
-                        if (p2 * p6 * p8 != 0) continue;
-                    }
-                    toDelete.push_back({x, y});
+                    if (sum < 2 || sum > 6 || transitions != 1) continue;
+                    const bool ok = phase == 0
+                                        ? (ring[0] * ring[2] * ring[4] == 0 && ring[2] * ring[4] * ring[6] == 0)
+                                        : (ring[0] * ring[2] * ring[6] == 0 && ring[0] * ring[4] * ring[6] == 0);
+                    if (ok) drop.emplace_back(x, y);
                 }
             }
-            if (!toDelete.empty()) {
-                changed = true;
-                for (const std::pair<int, int>& p : toDelete) m.set(p.first, p.second, 0);
+            if (!drop.empty()) {
+                modified = true;
+                for (const auto& [x, y] : drop) sk.set(x, y, 0);
             }
         }
     }
-    return m;
+    return sk;
 }
 
-/// Trace a skeleton into polylines (greedy walk, orthogonal neighbours first).
 inline std::vector<Polyline> tracePolylines(const Mask& sk) {
-    std::vector<Polyline> result;
-    Mask visited(sk.width, sk.height);
-    const int dx8[8] = {1, -1, 0, 0, 1, 1, -1, -1};
-    const int dy8[8] = {0, 0, 1, -1, 1, -1, 1, -1};
-    auto degree = [&](int x, int y) {
-        int d = 0;
-        for (int i = 0; i < 8; ++i) {
-            if (sk.get(x + dx8[i], y + dy8[i])) ++d;
-        }
-        return d;
+    std::vector<Polyline> paths;
+    Mask used(sk.width, sk.height);
+
+    const auto degree = [&](int x, int y) {
+        int deg = 0;
+        for (int d = 0; d < 8; ++d) deg += sk.get(x + detail::kNb8X[d], y + detail::kNb8Y[d]) != 0;
+        return deg;
     };
-    auto walk = [&](int sx, int sy) {
+
+    const auto traceFrom = [&](int x, int y) {
         Polyline poly;
-        int cx = sx, cy = sy;
-        while (true) {
-            poly.push_back(Point{static_cast<float>(cx), static_cast<float>(cy)});
-            visited.set(cx, cy, 1);
-            int nx = -1, ny = -1;
-            for (int i = 0; i < 8; ++i) {
-                const int ax = cx + dx8[i], ay = cy + dy8[i];
-                if (sk.get(ax, ay) && !visited.get(ax, ay)) {
-                    nx = ax;
-                    ny = ay;
+        for (;;) {
+            poly.push_back({static_cast<float>(x), static_cast<float>(y)});
+            used.set(x, y, 1);
+            int nextX = -1, nextY = -1;
+            for (int d = 0; d < 8; ++d) {
+                const int nx = x + detail::kNb8X[d];
+                const int ny = y + detail::kNb8Y[d];
+                if (sk.get(nx, ny) && !used.get(nx, ny)) {
+                    nextX = nx;
+                    nextY = ny;
                     break;
                 }
             }
-            if (nx < 0) break;
-            cx = nx;
-            cy = ny;
+            if (nextX < 0) break;
+            x = nextX;
+            y = nextY;
         }
-        return poly;
+        if (poly.size() >= 2) paths.push_back(std::move(poly));
     };
-    // Open paths from endpoints first, then any remaining loops.
-    for (int y = 0; y < sk.height; ++y) {
-        for (int x = 0; x < sk.width; ++x) {
-            if (sk.get(x, y) && !visited.get(x, y) && degree(x, y) == 1) {
-                Polyline p = walk(x, y);
-                if (p.size() >= 2) result.push_back(std::move(p));
+
+    for (int pass = 0; pass < 2; ++pass) {
+        for (int y = 0; y < sk.height; ++y) {
+            for (int x = 0; x < sk.width; ++x) {
+                if (!sk.get(x, y) || used.get(x, y)) continue;
+                if (pass == 0 && degree(x, y) != 1) continue;
+                traceFrom(x, y);
             }
         }
     }
-    for (int y = 0; y < sk.height; ++y) {
-        for (int x = 0; x < sk.width; ++x) {
-            if (sk.get(x, y) && !visited.get(x, y)) {
-                Polyline p = walk(x, y);
-                if (p.size() >= 2) result.push_back(std::move(p));
-            }
-        }
-    }
-    return result;
+    return paths;
 }
 
-namespace detail {
-inline void dpRecurse(const Polyline& pts, int i, int j, float eps, std::vector<char>& keep) {
-    if (j <= i + 1) return;
-    const float x1 = pts[i].x, y1 = pts[i].y, x2 = pts[j].x, y2 = pts[j].y;
-    const float dx = x2 - x1, dy = y2 - y1;
-    const float len = std::sqrt(dx * dx + dy * dy);
-    float maxDist = -1.0f;
-    int idx = -1;
-    for (int k = i + 1; k < j; ++k) {
-        float dist;
-        if (len < 1e-6f) {
-            const float ax = pts[k].x - x1, ay = pts[k].y - y1;
-            dist = std::sqrt(ax * ax + ay * ay);
-        } else {
-            dist = std::fabs((pts[k].x - x1) * dy - (pts[k].y - y1) * dx) / len;
-        }
-        if (dist > maxDist) {
-            maxDist = dist;
-            idx = k;
-        }
-    }
-    if (maxDist > eps && idx > 0) {
-        keep[static_cast<std::size_t>(idx)] = 1;
-        dpRecurse(pts, i, idx, eps, keep);
-        dpRecurse(pts, idx, j, eps, keep);
-    }
-}
-} // namespace detail
-
-/// Douglas-Peucker simplification (also merges collinear runs of points).
 inline Polyline douglasPeucker(const Polyline& pts, float eps) {
     if (pts.size() < 3) return pts;
-    std::vector<char> keep(pts.size(), 0);
+    std::vector<std::uint8_t> keep(pts.size(), 0);
     keep.front() = 1;
     keep.back() = 1;
-    detail::dpRecurse(pts, 0, static_cast<int>(pts.size()) - 1, eps, keep);
+    detail::rdpMark(pts, 0, pts.size() - 1, eps, keep);
     Polyline out;
+    out.reserve(pts.size());
     for (std::size_t i = 0; i < pts.size(); ++i) {
         if (keep[i]) out.push_back(pts[i]);
     }
     return out;
 }
 
-namespace detail {
-inline float snapValue(float v, float grid) { return grid > 0.0f ? std::round(v / grid) * grid : v; }
-} // namespace detail
-
-/// Snap a polyline: each segment to 0/45/90 degrees and each vertex to the grid.
 inline Polyline snapPolyline(const Polyline& pts, float grid) {
     if (pts.empty()) return pts;
     Polyline out;
-    Point prev{detail::snapValue(pts[0].x, grid), detail::snapValue(pts[0].y, grid)};
-    out.push_back(prev);
+    out.reserve(pts.size());
+    Point anchor{detail::quantize(pts[0].x, grid), detail::quantize(pts[0].y, grid)};
+    out.push_back(anchor);
+
     for (std::size_t i = 1; i < pts.size(); ++i) {
-        const float dx = pts[i].x - prev.x, dy = pts[i].y - prev.y;
-        const float adx = std::fabs(dx), ady = std::fabs(dy);
-        Point cur = pts[i];
-        if (adx >= 2.0f * ady) {
-            cur.y = prev.y; // horizontal (0 degrees)
-        } else if (ady >= 2.0f * adx) {
-            cur.x = prev.x; // vertical (90 degrees)
+        const float dx = pts[i].x - anchor.x;
+        const float dy = pts[i].y - anchor.y;
+        const float ax = std::fabs(dx);
+        const float ay = std::fabs(dy);
+        Point dst = pts[i];
+        if (ax >= 2.0f * ay) {
+            dst.y = anchor.y;
+        } else if (ay >= 2.0f * ax) {
+            dst.x = anchor.x;
         } else {
-            const float m = (adx + ady) * 0.5f; // diagonal (45 degrees)
-            cur.x = prev.x + (dx < 0 ? -m : m);
-            cur.y = prev.y + (dy < 0 ? -m : m);
+            const float avg = (ax + ay) * 0.5f;
+            dst.x = anchor.x + (dx < 0.0f ? -avg : avg);
+            dst.y = anchor.y + (dy < 0.0f ? -avg : avg);
         }
-        cur.x = detail::snapValue(cur.x, grid);
-        cur.y = detail::snapValue(cur.y, grid);
-        if (!(cur.x == prev.x && cur.y == prev.y)) out.push_back(cur);
-        prev = cur;
+        dst = {detail::quantize(dst.x, grid), detail::quantize(dst.y, grid)};
+        if (dst.x != anchor.x || dst.y != anchor.y) out.push_back(dst);
+        anchor = dst;
     }
     return out;
 }
 
 struct VectorizeOptions {
-    int adaptiveRadius{6};
-    float threshC{10.0f};
-    int minComponentArea{12};
-    float simplifyEps{2.5f};
-    float gridSize{10.0f};
+    int adaptiveRadius = 6;
+    float threshC = 10.0f;
+    int minComponentArea = 12;
+    float simplifyEps = 2.5f;
+    float gridSize = 10.0f;
 };
 
-/// Full pipeline: a grayscale drawing -> clean, snapped wall polylines.
 inline std::vector<Polyline> vectorizeWalls(const Image& img, const VectorizeOptions& opt = {}) {
-    Mask bin = binarizeAdaptive(img, opt.adaptiveRadius, opt.threshC);
-    denoise(bin, opt.minComponentArea);
-    const Mask skeleton = thinZhangSuen(bin);
-    const std::vector<Polyline> traced = tracePolylines(skeleton);
-
+    Mask mask = binarizeAdaptive(img, opt.adaptiveRadius, opt.threshC);
+    denoise(mask, opt.minComponentArea);
+    const auto traced = tracePolylines(thinZhangSuen(mask));
     std::vector<Polyline> out;
-    for (const Polyline& p : traced) {
-        if (p.size() < 2) continue;
-        Polyline simplified = douglasPeucker(p, opt.simplifyEps);
-        Polyline snapped = snapPolyline(simplified, opt.gridSize);
+    for (const auto& raw : traced) {
+        if (raw.size() < 2) continue;
+        auto snapped = snapPolyline(douglasPeucker(raw, opt.simplifyEps), opt.gridSize);
         if (snapped.size() >= 2) out.push_back(std::move(snapped));
     }
     return out;
 }
 
-} // namespace cv
-} // namespace IKore
+} // namespace IKore::cv
