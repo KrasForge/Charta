@@ -121,6 +121,7 @@ class MainActivity : GameActivity() {
         setContentView(rootView)
         ViewCompat.requestApplyInsets(rootView)
         DemoUi.install(this, rootView)
+        DemoUi.handleDeepLinkIntent(intent)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = handleBack()
         })
@@ -191,6 +192,12 @@ class MainActivity : GameActivity() {
         }
         super.onDestroy()
         nativeHandle = 0L
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (::rootView.isInitialized) DemoUi.handleDeepLinkIntent(intent)
     }
 
     @Deprecated("Legacy result bridge for camera and picker flows")

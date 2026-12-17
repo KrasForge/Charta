@@ -153,7 +153,8 @@ object DemoUi {
                     output.toByteArray()
                 } ?: error("Could not read the level file.")
                 val text = bytes.toString(Charsets.UTF_8).trim()
-                val json = if (text.startsWith("DDL1:")) LevelShareCodec.decode(text) else text
+                val extracted = ShareLinkCodec.extract(text)
+                val json = if (extracted?.kind == ShareLinkCodec.Kind.LEVEL) LevelShareCodec.decode(extracted.code) else text
                 currentDraft = LevelDraft.fromJson(json).apply { id = UUID.randomUUID().toString() }
                 showReview(currentDraft!!)
             } catch (error: Exception) { message(error.message ?: "Could not import this level."); showHome() }
@@ -524,10 +525,37 @@ object DemoUi {
         return image
     }
 
+    fun handleDeepLinkIntent(intent: Intent?): Boolean {
+        if (intent?.action != Intent.ACTION_VIEW) return false
+        val uriText = intent.dataString ?: return false
+        val extracted = ShareLinkCodec.extract(uriText)
+        if (extracted == null) {
+            message("Unsupported or oversized Doodlebound link.")
+            return false
+        }
+        return when (extracted.kind) {
+            ShareLinkCodec.Kind.LEVEL -> try {
+                val json = LevelShareCodec.decode(extracted.code)
+                currentDraft = LevelDraft.fromJson(json).apply { id = UUID.randomUUID().toString() }
+                showReview(currentDraft!!)
+                true
+            } catch (error: Exception) {
+                message(error.message ?: "Could not open shared level link.")
+                showHome()
+                false
+            }
+            ShareLinkCodec.Kind.GHOST -> {
+                message("Ghost replay link recognized; import its level first to race it.")
+                true
+            }
+        }
+    }
+
     private fun shareLevel(level: LevelDraft) {
         val code = LevelShareCodec.encode(level.toJson())
-        if (code.length <= 32_000) {
-            val intent = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, code) }
+        val link = ShareLinkCodec.formatLevelLink(code)
+        if (link.length <= 32_000) {
+            val intent = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, link) }
             activity.startActivity(Intent.createChooser(intent, "Share Doodlebound level"))
         } else {
             val file = exportFile("ddl")
