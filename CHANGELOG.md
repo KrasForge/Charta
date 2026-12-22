@@ -12,6 +12,10 @@ Development on the 1.0.x line (`1.0.1-dev`).
 
 ### Added
 
+- **Chora**: a deterministic checker for building layouts on top of `charta_core`. Imports plans,
+  glTF, STEP and GeoParquet; measures clear widths, finds areas without an exit, simulates
+  evacuation, draws pictures without a GPU, and signs receipts that verify offline. Python package,
+  `chora` command, MCP server and container (#484-#493). See `docs/CHORA.md`.
 - **Localization**: first-pass Spanish, French, German and Brazilian Portuguese UI tables,
   checked for completeness and placeholder integrity by `test_localization` (#419).
 - **Extended soak**: `tools/soak_extended.cpp` and a weekly `soak-extended.yml` sanitizer run

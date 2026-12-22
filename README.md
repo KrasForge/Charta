@@ -252,7 +252,7 @@ Charta/
 ├── engine/           # Chora: layout checks (nav mesh, evacuation, sightlines, EGL renderer), C++
 ├── python/chora/     # Chora: import, receipts, CLI, MCP server
 ├── schemas/          # Chora: JSON Schemas of its files
-├── deploy/           # Chora: container
+├── deploy/           # Chora: container and Kubernetes package
 ├── tests/            # ~150 test_*.cpp (headless + GL), built as CMake targets
 ├── samples/          # headless runnable demos (sample_* targets)
 ├── tools/            # perf_gate, golden-image renderers + committed baselines

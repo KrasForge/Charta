@@ -4,8 +4,6 @@ Chora checks building layouts. It imports a floor plan with furniture and surrou
 wide the ways out are, looks for areas without an exit, simulates an evacuation, and writes a signed
 receipt that anybody can verify offline. It is built on Charta's core and shares no code with the game.
 
-> Chora is being added in steps (#484 to #493). This page describes the parts that are in place.
-
 **A receipt reports simulation checks of the stated scene against the stated limits. It is not a
 certification of compliance with any building code.**
 
@@ -16,6 +14,12 @@ pip install '.[step]'      # needs a C++17 compiler and Python 3.12 or later; [s
 ```
 
 Renders need Linux with Mesa's EGL and llvmpipe. Without them `--no-render` still gives a verdict.
+The container has everything:
+
+```sh
+docker build -f deploy/chora/Dockerfile -t chora .
+docker run --rm --network none -v "$PWD:/work" --user "$(id -u)" chora import-scene manifest.json
+```
 
 ## Use
 
@@ -74,7 +78,11 @@ Six tools: `import_scene`, `analyze_topology_and_clearance`, `simulate_scenario`
 folder and run in their own process with a time and memory limit. The server has no login. It listens
 on localhost; anywhere else the network has to decide who may reach it.
 
-### Modulo
+### Praxis and Modulo
+
+`chora.integrations.praxis.ChoraReceiptValidator` implements the Praxis validator protocol, version 1.
+It verifies the receipt itself, requires it to be for the scene and scenario in the change, and copies
+rejected runs to `.praxis/quarantine/`. Timeouts and unreachable services never count as a pass.
 
 Modulo cannot receive cards from outside yet. `chora review-card` writes the card as a folder instead.
 
