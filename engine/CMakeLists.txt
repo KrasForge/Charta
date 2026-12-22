@@ -14,6 +14,7 @@ add_library(chora_engine STATIC
     sim/Bvh.cpp
     sim/Colliders.cpp
     sim/Visibility.cpp
+    sim/Evacuation.cpp
 )
 target_include_directories(chora_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(chora_engine PUBLIC Charta::core Threads::Threads)
