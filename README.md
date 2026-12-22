@@ -250,6 +250,8 @@ Charta/
 │   ├── audio/        # OpenAL 3D audio, streaming, ambient zones
 │   └── shaders/      # GLSL
 ├── engine/           # Chora: checks of building layouts, C++
+├── python/chora/     # Chora: Python package
+├── schemas/          # Chora: JSON Schemas of its files
 ├── tests/            # ~150 test_*.cpp (headless + GL), built as CMake targets
 ├── samples/          # headless runnable demos (sample_* targets)
 ├── tools/            # perf_gate, golden-image renderers + committed baselines
