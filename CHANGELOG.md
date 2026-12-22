@@ -23,6 +23,8 @@ Development on the 1.0.x line (`1.0.1-dev`).
 
 ### Changed
 
+- `charta_core` passes `-ffp-contract=off -fno-fast-math` on to everything that links it, and CMake
+  refuses fast-math flags, so that simulations give the same result everywhere.
 - **Release signing** is wired end to end (#419): a CPack pre-build hook signs the staged
   executable with codesign or signtool when secrets are configured, the workflow verifies the
   signature inside the package and notarizes on macOS. Releases are titled "Charta vX.Y.Z".

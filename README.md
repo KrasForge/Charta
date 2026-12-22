@@ -249,6 +249,7 @@ Charta/
 │   ├── scripting/    # Lua (sol2) bindings + hot reload
 │   ├── audio/        # OpenAL 3D audio, streaming, ambient zones
 │   └── shaders/      # GLSL
+├── engine/           # Chora: checks of building layouts, C++
 ├── tests/            # ~150 test_*.cpp (headless + GL), built as CMake targets
 ├── samples/          # headless runnable demos (sample_* targets)
 ├── tools/            # perf_gate, golden-image renderers + committed baselines
@@ -272,7 +273,7 @@ Release history is in [`CHANGELOG.md`](CHANGELOG.md). Current development is on 
 
 ## Documentation, References & License
 
-* **Docs:** [Architecture map](docs/ARCHITECTURE.md) · [Developer guide: add a mechanic](docs/DEVELOPER_ADD_A_MECHANIC.md) · [Player guide](docs/PLAYER_GUIDE.md) · [Level format](docs/DOODLE_LEVEL_FORMAT.md) · [Android runbook](docs/ANDROID_DEMO_RUNBOOK.md) · per-subsystem notes in [`docs/`](docs/)
+* **Docs:** [Chora: checking building layouts](docs/CHORA.md) · [Architecture map](docs/ARCHITECTURE.md) · [Developer guide: add a mechanic](docs/DEVELOPER_ADD_A_MECHANIC.md) · [Player guide](docs/PLAYER_GUIDE.md) · [Level format](docs/DOODLE_LEVEL_FORMAT.md) · [Android runbook](docs/ANDROID_DEMO_RUNBOOK.md) · per-subsystem notes in [`docs/`](docs/)
 * **Direction:** [`EXPANSION_IDEAS.md`](EXPANSION_IDEAS.md), [`PHONE_GAME_CONCEPT.md`](PHONE_GAME_CONCEPT.md), [`PHONE_GAME_DESIGN.md`](PHONE_GAME_DESIGN.md)
 * **References / Lineage:** GGPO-style rollback and input prediction (`src/net/Rollback.h`), flow-field crowd navigation built with one Dijkstra pass from the goal (`src/core/sim/Crowd.h`), and OpenStreetMap / GeoJSON as source data. Zero external C++ dependencies in `charta_core` (plus Android GameActivity / GLES3 in `android/`).
 * **Contributing:** issues and PRs are welcome. Add a headless test under `tests/` for new core logic, since the cores are designed to be tested without a GL context.

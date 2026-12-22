@@ -289,3 +289,7 @@ out/
 /scene_graph_demo
 /simple_*_test
 !/simple_*_test.cpp
+
+# Chora Python module linked in for development
+python/chora/_engine*
+__pycache__/

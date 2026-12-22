@@ -39,6 +39,20 @@ if(MSVC)
     target_compile_options(charta_core PUBLIC /utf-8)
 endif()
 
+# Bit-identical results need every multiply and add rounded on its own (CHORA-INV-02). charta_core is
+# mostly headers, so the flags have to reach the targets that include them.
+foreach(_flags "${CMAKE_CXX_FLAGS}" "${CMAKE_CXX_FLAGS_RELEASE}" "${CMAKE_CXX_FLAGS_DEBUG}"
+        "${CMAKE_CXX_FLAGS_RELWITHDEBINFO}" "${CMAKE_CXX_FLAGS_MINSIZEREL}")
+    if(_flags MATCHES "(-ffast-math|-Ofast|-funsafe-math-optimizations|-ffp-contract=(fast|on)|[/-]fp:fast)")
+        message(FATAL_ERROR "Charta must not be built with fast-math or FP contraction: ${CMAKE_MATCH_1}")
+    endif()
+endforeach()
+if(MSVC)
+    target_compile_options(charta_core PUBLIC /fp:precise)
+else()
+    target_compile_options(charta_core PUBLIC -ffp-contract=off -fno-fast-math)
+endif()
+
 option(CHARTA_BUILD_TOOLS "Build headless perf and soak tools" ON)
 if(CHARTA_BUILD_TOOLS)
     add_executable(perf_gate tools/perf_gate.cpp)
@@ -68,6 +82,12 @@ if(CHARTA_BUILD_TESTS)
     endforeach()
 
     add_custom_target(headless_tests DEPENDS ${_headless_targets})
+endif()
+
+# Chora: headless spatial verification engine built on Charta::core.
+option(CHORA_BUILD_ENGINE "Build the Chora verification engine" ON)
+if(CHORA_BUILD_ENGINE)
+    add_subdirectory(engine)
 endif()
 
 # Install & CMake package config export (`find_package(Charta REQUIRED)` / pkg-config).

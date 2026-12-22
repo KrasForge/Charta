@@ -1,0 +1,49 @@
+name: Chora
+
+# Compares the engine's hashes across compilers and systems, also for pull requests that build on
+# another branch.
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    paths:
+      - 'engine/**'
+      - 'python/**'
+      - 'schemas/**'
+      - 'deploy/**'
+      - 'src/core/**'
+      - 'src/world/GeoJsonImporter.h'
+      - 'tests/determinism/**'
+      - 'tests/golden/**'
+      - 'tests/sabotage/**'
+      - 'CMakeLists.txt'
+      - 'pyproject.toml'
+      - '.github/workflows/chora.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  engine:
+    name: Engine, ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Linux gcc, os: ubuntu-latest, cxx: g++ }
+          - { name: Linux clang, os: ubuntu-latest, cxx: clang++ }
+          - { name: Windows MSVC, os: windows-2022, cxx: '' }
+          - { name: macOS clang, os: macos-latest, cxx: '' }
+    env:
+      CXX: ${{ matrix.cxx }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCHARTA_BUILD_TOOLS=OFF
+      - name: Build
+        run: cmake --build build --config Release --target chora_tests --parallel 4
+      - name: Test
+        run: ctest --test-dir build -C Release -L chora --output-on-failure --parallel 4

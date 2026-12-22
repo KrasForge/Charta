@@ -105,6 +105,44 @@ public:
     std::size_t aliveCount() const noexcept { return slots_.size() - recycled_.size(); }
     std::size_t archetypeCount() const noexcept { return archetypes_.size(); }
 
+    // Handle bookkeeping without component data: enough to rebuild identical Entity handles, and the
+    // same future handles, in a registry whose components are restored separately.
+    struct EntityTable {
+        std::vector<std::uint32_t> generations;
+        std::vector<std::uint8_t> live;
+        std::vector<std::uint32_t> recycled;
+    };
+
+    EntityTable entityTable() const {
+        EntityTable t;
+        t.generations.reserve(slots_.size());
+        t.live.reserve(slots_.size());
+        for (const Slot& s : slots_) {
+            t.generations.push_back(s.gen);
+            t.live.push_back(s.live ? 1 : 0);
+        }
+        t.recycled = recycled_;
+        return t;
+    }
+
+    // Drops every entity and component, then recreates the table's live entities without components.
+    void resetTo(const EntityTable& table) {
+        slots_.clear();
+        recycled_ = table.recycled;
+        bySig_.clear();
+        archetypes_.clear();
+        root_ = ensureArchetype({});
+        slots_.resize(table.generations.size());
+        for (std::uint32_t i = 0; i < slots_.size(); ++i) {
+            slots_[i].gen = table.generations[i];
+            if (!table.live[i]) continue;
+            slots_[i].live = true;
+            slots_[i].arch = root_;
+            slots_[i].row = static_cast<std::uint32_t>(root_->entities.size());
+            root_->entities.push_back(i);
+        }
+    }
+
     template <typename... Include>
     View<Include...> view();
 
