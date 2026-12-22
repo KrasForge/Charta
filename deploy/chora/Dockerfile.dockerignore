@@ -1,0 +1,16 @@
+**
+!CMakeLists.txt
+!LICENSE
+!pyproject.toml
+!cmake
+!docs/CHORA.md
+!deploy/chora
+!engine
+!python
+!schemas
+!src
+!tests/golden
+!tests/determinism
+!tests/sabotage
+**/__pycache__
+**/*.so

@@ -249,9 +249,10 @@ Charta/
 │   ├── scripting/    # Lua (sol2) bindings + hot reload
 │   ├── audio/        # OpenAL 3D audio, streaming, ambient zones
 │   └── shaders/      # GLSL
-├── engine/           # Chora: checks of building layouts, C++
+├── engine/           # Chora: layout checks (nav mesh, evacuation, sightlines, EGL renderer), C++
 ├── python/chora/     # Chora: Python package
 ├── schemas/          # Chora: JSON Schemas of its files
+├── deploy/           # Chora: container
 ├── tests/            # ~150 test_*.cpp (headless + GL), built as CMake targets
 ├── samples/          # headless runnable demos (sample_* targets)
 ├── tools/            # perf_gate, golden-image renderers + committed baselines
