@@ -9,6 +9,7 @@ add_library(chora_engine STATIC
     importers/StepWkb.cpp
     navmesh/Cdt.cpp
     navmesh/NavMesh.cpp
+    sim/Colliders.cpp
 )
 target_include_directories(chora_engine PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(chora_engine PUBLIC Charta::core)
