@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:b16a85df2c655fb5ce69d69c88a7a5ad64f93cabaaf7f16e673a0273a0ebaa00",
+  "claims": [
+    {
+      "id": "claim_c5ff689867964b08887eb15e2eb114d9",
+      "statement": "CI compares the digests of the native and the WebAssembly build.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/wasm.yml#L46-L46",
+          "version": "repo-lines-v1:sha256:1240227cd35d1123e4ed535adee0286429236a98f9c42bc085cfd388457f1f91:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMTI0MDIyN2NkMzVkMTEyM2U0ZWQ1MzVhZGVlMDI4NjQyOTIzNmE5OGY5YzQyYmMwODVjZmQzODg0NTdmMWY5MSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMTI0MDIyN2NkMzVkMTEyM2U0ZWQ1MzVhZGVlMDI4NjQyOTIzNmE5OGY5YzQyYmMwODVjZmQzODg0NTdmMWY5MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMjIzNWRhNTNiODEwMTRlYzcxMzZiZjU2OTIzMDM3YTAzNmZjZmJkMDE1YTVhYWQyMjU4NDYyYjdjZGI3NDBjMSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_bea4b99565ee42bf9f00c1e8bb2a11df",
+      "statement": "The browser demo has its own JavaScript implementation of the simulation.",
+      "evidence": [
+        {
+          "resource": "repo://web/dungeon_sim.mjs#L1-L40",
+          "version": "repo-lines-v1:sha256:a8378fc537b2651d2929bbfa90f93d596fb7e8ac0035e8a43c419f4b46da1336:eyJzZWxlY3RlZExpbmVDb3VudCI6NDAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImVhZjIyY2YwNzMyNTkyYzI0NzE0MWNiZTYxZWZhMTEwMTI2MTJmNWEzMTIyYjlhZjliYmFmNTJmNTcyNGQxOTQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFiNGNkNjI0NmFjZTc5NGYyN2UyNzM2YTQ3OGRiODg3YWE5ZTIwNGE3NGNkMTk1OWQ4MDYxN2IxYjQyMWYwMWUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjowLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImUzYjBjNDQyOThmYzFjMTQ5YWZiZjRjODk5NmZiOTI0MjdhZTQxZTQ2NDliOTM0Y2E0OTU5OTFiNzg1MmI4NTUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImMxNWFlZTc4NjAwNjIwOTMxNWY0MDljOTU3MTAyYTlmYmE3NzVkM2M4ZWU0ODRhOWY1Y2Q5ZDJhZDIwZGY5NTUifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-24T00:12:11.004Z"
+  }
+}

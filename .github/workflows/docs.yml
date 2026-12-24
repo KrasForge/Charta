@@ -79,10 +79,10 @@ jobs:
           fi
         done
 
-    - name: Check the launch guides exist
+    - name: Check the main guides exist
       run: |
         echo "📚 Checking the top-level guides (#377)..."
-        for f in docs/PLAYER_GUIDE.md docs/DEVELOPER_ADD_A_MECHANIC.md docs/ARCHITECTURE.md; do
+        for f in docs/quickstart.md docs/architecture/overview.md docs/workflows/add-a-mechanic.md android/HANDOFF.md; do
           if [ -f "$f" ]; then echo "✅ $f"; else echo "❌ missing $f"; exit 1; fi
         done
 
@@ -90,7 +90,7 @@ jobs:
       run: |
         echo "🔗 Checking relative markdown links in README + docs/ ..."
         rm -f /tmp/broken_links
-        for f in README.md docs/*.md; do
+        for f in README.md android/HANDOFF.md $(find docs -name '*.md'); do
           [ -f "$f" ] || continue
           dir=$(dirname "$f")
           # Strip fenced code blocks first: C++ lambdas like [](std::shared_ptr<T> x)

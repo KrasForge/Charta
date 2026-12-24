@@ -1,0 +1,54 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:5418e2e986e4bdf44f2b9e3e87b87805619a3f28dd149bf488f9ea3a0ce4c472",
+  "claims": [
+    {
+      "id": "claim_9711e06ea70643f7a1a4c42c3cee0103",
+      "statement": "A share code is a 64-bit FNV hash of the level text, and import rejects data that does not match it.",
+      "evidence": [
+        {
+          "resource": "repo://src/game/LevelShare.h#L114-L128",
+          "version": "repo-lines-v1:sha256:637acd6213912d1f06048540929ce58409c0cd3d7800b436bbcb1ed89f45590c:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJmNGNiMjkyYTBhMzNiMDc1YTk3ZmYwNGZkYmEzZDlhYWM5MWRkMDMwNGNiMDIzZmZjNjk3ZTg4OTViYWMyZmIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQwMDc3MzRhMzg3MzU5YzAwZTg5YjMzNzNlZTVmZWUzODZhZTc4NGEzMDNjNmU2ZTRlYTI4Zjk3MWUzYWM3NTEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoyLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjgyYjBiZDY5YTMzYzY2YjU4ZTE2MmU4NWY2NWZlZmNmMjJiMmJiOGVmMzBhNDMwZWEyMTQ1MzdmMGE1Mzg1MzcifQ"
+        },
+        {
+          "resource": "repo://src/game/LevelShare.h#L13-L21",
+          "version": "repo-lines-v1:sha256:1f1c5ce459902420f926ad7ee3f260ac9c640d9f15619e4a83e667758741c580:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNThiMWRlMTkyM2JmMTg2NTA3MjIzMjlkMDUwN2E2ZjIxZTkzMzgxYWIyM2QzNDc5MjYyMDAzNzgwOThiOTU3OSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiY2MyZjViMDBmOWY5NzFmNTJkNDU0NGQzNmVmZmUyYWNhMzczYzUyMzcxMzM4ODI1YjMxZGRlMjg0YWFmMzQzMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZThiMjFlYmRmODIwODMwOTE3ZGI2NDEzMzBlM2ZiZDJiMTY1YzA5NGNkMTNmODMyOGZhNzY0OWUwMjc4MDk5MCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_8dcf642816954be89a16b1049f7b0b81",
+      "statement": "A submitted run is replayed and accepted only if the simulation is won.",
+      "evidence": [
+        {
+          "resource": "repo://src/game/Leaderboard.h#L46-L60",
+          "version": "repo-lines-v1:sha256:2490f1126e50009ff3c743ffba182c70aa70150ff1eaf54f30ec7fd37fbdc998:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjVhNTc3OTA0ZTY3ZGQ1NmE5MDRkZGQ0MjEzYmEwMmFkMWJlYjU4OTM5OGFkNzI2NTc0NDE1NDdlZjc5YTU2ZWIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjVhYWIwNjdkMTI0MmIyNGRlYzQyYjA3M2QxM2EyZWQ1NDNhMzZkNmI4ZjFiYjk2MzJlN2ExNWM1Y2RhMjNjZjciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjRhY2RmOWM1MDVlN2QxN2I2Y2M1MGY3Mjg0Yzk1ODZjY2RiYzM0NTU0MzZiZDIwZjRhNzFiZjg5ZGFlMTZmMWQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_7e564161421742e5b3a41d1057b69094",
+      "statement": "A run with another step length or too many steps is rejected.",
+      "evidence": [
+        {
+          "resource": "repo://src/game/Leaderboard.h#L124-L131",
+          "version": "repo-lines-v1:sha256:bbd2aae535cf6164e3ee8ad3729387020f51f348ae5e6c80d1e0f53e6a1467c9:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTA1OTIzNjMxYmE4NGZhOTg0ZDg3MmJiZDZkNjIxN2I0MWNjNmU0ZmI2N2Y4NDBiMzgyZWQ1MjhmMjAxOGJhNCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZTZiMDQ0OTE0Njk3MjJlODM2M2E5NGU0MDQ0NTM4ZTAxM2EyYTIxN2UzNmIxZTU2OGJhNjBhY2I3YjRjOGYyZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMjc1MjRhY2ZiMGM5YWEyNGIxZGI2NDUyMjk0ZmU2NGZkZTNhNTJkODVlZGJmNWFjNmE2NTg2NDA4NzAwYTQyMyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNjZmNDFiMTFlZTVhMzk4NWMwODgzMDhiNWJmYmRhODZjODdkOTBlODFjYjhjZjIzNWE2MzcwOGQ3MTE2ZGYzMyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_99b9603ab9b5492fa79a15b86b288a48",
+      "statement": "The backend imports only format validators and stores, no simulation.",
+      "evidence": [
+        {
+          "resource": "repo://backend/worker.mjs#L4-L16",
+          "version": "repo-lines-v1:sha256:58f94805b430f6882f98d5e0a205f94d385cd4e5d13a60797e2764d63751778a:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjJkNmJmY2RlNzhmODk1ZWZjNWE3NTY5ZGY3OWFmYTMwZDYzZGFkNmYyNGQxMWRhNjU3YmZmOGUyY2IyMGQ0ZTgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg0MDAwOWI1ZDdiNWQxYjcxZjYwNDljOWEzY2E5MTAzYTdlYjQ3ODE0NmIzNjNlZDk1NTFjNGMzMjJiZGE4OTciLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjA4OTBjZTY2NTZjNjM1ZDIwM2M1MmFmOGU1NzQzNTk0YWE1YzllZTcyYmI0YjQwMDgwOTYxMzI0NmY0NGIyYjYiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImFjOTZjZGEzNjZkNDg3ZDJlMjQ4YzBiZjQ4NzYyMjRhZTA0ZTBhYWI2M2M4NTBjZjQ4YjQ0MTgyMzk4OGQ0OTIifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-24T00:12:11.004Z"
+  }
+}

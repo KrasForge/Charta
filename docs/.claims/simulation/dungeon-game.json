@@ -1,0 +1,70 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:7baf62adbd5273c62159ce0a29668c6c9e90d636d4a368b1970175a783828707",
+  "claims": [
+    {
+      "id": "claim_c244418140de407d8baa4d26c208b836",
+      "statement": "Losing is decided before winning within one update.",
+      "evidence": [
+        {
+          "resource": "repo://src/game/DungeonGame.h#L179-L210",
+          "version": "repo-lines-v1:sha256:91de2f0fdca14ef3bb566d59158073099c6ca7a1f830d4b9b96219b94d128f25:eyJzZWxlY3RlZExpbmVDb3VudCI6MzIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImExYmFjOWExMjYwYjk0NWY5Njk4YTc4ZDdiZWJjNjlhMDk2NDMwNTgzNWNmOWExZjc3MTQ2OGJhMTgwYTdkZDMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImU2YjA0NDkxNDY5NzIyZTgzNjNhOTRlNDA0NDUzOGUwMTNhMmEyMTdlMzZiMWU1NjhiYTYwYWNiN2I0YzhmMmUiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk3MzE3NTgxMDk5ZWJhYmYxNDdmZWJkM2IzMTRiMTlhMjhiNmJjNzIxNjM0MzllOTc5NmJkMTQzMmRmNWI5YjciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImFhZmUzNWQ2NDJlNmE3MzQ1NDA5ZmI2NjQ4NGRhODA0YWE3ZDAxYWI4ZTU3MmZkOWUyNmYzMjY4Yjc1MTU5NzAifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_693027274c2f496d9093ce44e7508137",
+      "statement": "A key opens every locked door with the same number.",
+      "evidence": [
+        {
+          "resource": "repo://src/game/DungeonGame.h#L160-L167",
+          "version": "repo-lines-v1:sha256:577e35de290657d8de1bc543a55933d68b2792b9dc15b3c20d5aef8f57a3f826:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZTIwNjIyODNiZmEwOTg4MDliOWY2Yjk5MDk0YzYwOWM2OTE4NWNhNjliMzA2MWExZjE1NTgzMDU2NjFhZDhjYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZTZiMDQ0OTE0Njk3MjJlODM2M2E5NGU0MDQ0NTM4ZTAxM2EyYTIxN2UzNmIxZTU2OGJhNjBhY2I3YjRjOGYyZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZGE5Zjg2ZDI4ZTc4NGY5ZmQzMWZiNzJkMTVmNjBjYmNlYWFmZGQ2NjljYmQ1YjZkYTc4ODhhMDIzMzIxZWJiOSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYzgzNTlkZDM0ZjJmMTk2YTNlODE2ZjU4YmFjMWFhNjZhMjhmZjFjYjBjYjhjMzU2M2U3ZTE4NjYyZTY1NDdhMyJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_1425f75e60de4fc9ae0954058cd25259",
+      "statement": "A switch toggles walls only at the moment it is stepped on.",
+      "evidence": [
+        {
+          "resource": "repo://src/game/DungeonGame.h#L169-L177",
+          "version": "repo-lines-v1:sha256:d976963c26159f7e8c35187c07832506b6a1e8c96ff084940f67138d691e967e:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODY5M2JkYmJkYzVhMTkwNWFiMzY1YTQ0ODNiNDFiNzEzMjMyOGU0Y2Q1NTM1ZTU4Y2M2MTY1Y2ViMTU1ZjJlOSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZTZiMDQ0OTE0Njk3MjJlODM2M2E5NGU0MDQ0NTM4ZTAxM2EyYTIxN2UzNmIxZTU2OGJhNjBhY2I3YjRjOGYyZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZGE5Zjg2ZDI4ZTc4NGY5ZmQzMWZiNzJkMTVmNjBjYmNlYWFmZGQ2NjljYmQ1YjZkYTc4ODhhMDIzMzIxZWJiOSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMjg5NmIyNGQxNTk4YThlODZjYTBlMjE0M2RhMGNiNWUzYzJjYTYzNmZmNWFlZmFlZjVmNjUzMDAwMzY0NjMzNSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_3621ffbae1c04723a4ccbb9da546b4ea",
+      "statement": "Movement is normalized, so the length of the input vector does not change the speed.",
+      "evidence": [
+        {
+          "resource": "repo://src/game/DungeonGame.h#L145-L151",
+          "version": "repo-lines-v1:sha256:ef97184e2a3dfd9c9976968a89567fe9fb079f386513d798414b4ecbe44c9b3a:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNzg2OTBmM2EwNjU4Nzg4YzY2OTcyM2U1MTkzZGUxYzU3ZjJhNmFmYWI5OGFiM2QwNzIyYWQ2MDg1MTA2NDg0NyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZTZiMDQ0OTE0Njk3MjJlODM2M2E5NGU0MDQ0NTM4ZTAxM2EyYTIxN2UzNmIxZTU2OGJhNjBhY2I3YjRjOGYyZSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiOTg4ZTg3NTJmZTU2Njg1NTJlZTY0ZjEwYjE5NmUyMTgxNWZmOGIzYzViOGUwZDhiYWMyYmJmNDc5ZjIwZmFiNCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMDMxY2UyN2E5ZmFlNGNlOWIzMTQ4ODM2MDE4MGVmMTBjZDcwMDc3NzVkOTVhM2E4ZGViODRlZWFmZTY0Yjc1MiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_88b4813306e247af87981792ca5fbeaa",
+      "statement": "Unknown spawn types are silently ignored.",
+      "evidence": [
+        {
+          "resource": "repo://src/game/DungeonGame.h#L355-L392",
+          "version": "repo-lines-v1:sha256:d3017573a2796cd195d59b347673d503283d0613590c30fe19621aec9ddd4c4c:eyJzZWxlY3RlZExpbmVDb3VudCI6MzgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjE0YTE0MzE5Y2Y4NTRjZDAyOWJkMTk1NWNhM2Y4YWQ4M2IwZmJjYzk3ZTk0NTI3NGY0Mzk1ZGIzMzFlMzk3MmUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImQ5ZGNkNTRhMTE0Y2ExODlmNWYxYTEwNDhmZDI5Njg3MmQ2ZTA5OTQyYjU5YzM2N2VmMDY4ZjdmYTc4MjgzODciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoyLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjgyYjBiZDY5YTMzYzY2YjU4ZTE2MmU4NWY2NWZlZmNmMjJiMmJiOGVmMzBhNDMwZWEyMTQ1MzdmMGE1Mzg1MzcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_b5eeca1affad4a9db640667b5799bd79",
+      "statement": "Projectiles do not collide with walls.",
+      "evidence": [
+        {
+          "resource": "repo://src/game/DungeonGame.h#L194-L205",
+          "version": "repo-lines-v1:sha256:8c46f584d85dc6270a86a17ef9e5a099973320ca16726dfd5f32da5621065da7:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImY2M2VjZTcxOTlkZmRlOGYzZGJmZDMzYjJlZmVmZTRhNjNlZDk5ODE5YjYyMDE5MWE1MGMyOGUwMjJiZjJiYzQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQ0NDNjZDllOTI4N2FjNGZiMTdjZDY5NGQxNTU3OGVlYThmZTM0ZTNkNTA5YWI5ZDIwYTlkYmMzYmVmZDc3NzAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImRhOWY4NmQyOGU3ODRmOWZkMzFmYjcyZDE1ZjYwY2JjZWFhZmRkNjY5Y2JkNWI2ZGE3ODg4YTAyMzMyMWViYjkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjgwZWMwM2IxZDc5ZGJkMDBmNDFkMzE3OGRiNTE5OGE5NzUzMzQ2MWYzNDgxODc0OTFlZjU4MGUxYWNlZjE4OTAifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-24T00:12:11.004Z"
+  }
+}

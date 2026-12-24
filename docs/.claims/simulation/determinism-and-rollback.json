@@ -1,0 +1,86 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:b97d964772a42f1fbdb0ab99fbce14d6f896cc619a8b4723d5438f6649d3004e",
+  "claims": [
+    {
+      "id": "claim_52112f2a39214afd8cffdb25300185b5",
+      "statement": "A missing remote input is predicted as that player's last known input.",
+      "evidence": [
+        {
+          "resource": "repo://src/net/Rollback.h#L109-L115",
+          "version": "repo-lines-v1:sha256:4885c7bc5cda481e586e52854c6876eaf237b151bf37d3a6a36e7249b7fd0e69:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNTU0YTY2ZTk3MmNkYWQyYTAyMGZkMWY0M2M3MjY0OWQ4NGYwMzU5OGZlMWI5ZTI2MjVmOTNiMTgxZTZiNTEzZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDg5M2Y0MGUzNzgxZWI4OTZjODJkMDQ2YTA4MDY3YTExZTM1Y2RmMmYxZGZhZjI2ZmVhOTBiOGRiNjY3NjQxMyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMDY0YzZlZWY1ZmVjZGVkM2RjMzhkNDU3ZThiYjM2NjFhZGYwYTUwZTE0OTkwZTczNTFlMDgxMzYwOWY3ZmMwZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZmUxNWZjNjUyMjQ5OTQzYjZhZDA0MTNjOWEzMjBmZjY5MTY5ODQ2ZGRmNmRhODczZGI1MDRkZWE0ZGU1MDFiZCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_3bc5cbbc7cc24481a396d375e2f39e4b",
+      "statement": "A confirmed input that differs from the prediction causes the frames since then to be simulated again.",
+      "evidence": [
+        {
+          "resource": "repo://src/net/Rollback.h#L134-L150",
+          "version": "repo-lines-v1:sha256:91bd00094c85953063af6b231ca83a6d18f30ec74f21f054becea0c0b369042c:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImI2MmQwZTk0ZTZjODQ0NTZjN2U0NzIxMjc1ZWFhNWNmMTdhYTRiMTI1YzcwM2U5MDA4OWRiNjVjODAyOGM5MTUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4OTNmNDBlMzc4MWViODk2YzgyZDA0NmEwODA2N2ExMWUzNWNkZjJmMWRmYWYyNmZlYTkwYjhkYjY2NzY0MTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQ2YWM4NjhjN2I1ZTczMTY2YzFmNmU5NzQzNDZhYTFlYmQ1MzVmNjQzOWYxODQ3ZDJjNWM1YzUyYTA3NWU5ZDIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImI2ZGYxM2NhMjYyNzE3NmQ2ZDE5MzgyOGJiOWFhOTdlMzQwOGM3YmJlMDVkNWQ5Zjk1MDZlYjhiNGY4NDE2YjYifQ"
+        },
+        {
+          "resource": "repo://src/net/Rollback.h#L55-L64",
+          "version": "repo-lines-v1:sha256:63829e5e908796b500b46e1d26de6c5cea740bc401b846c5f85a20e515ff9bc6:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImE0OGM3MDU2YjcxZGQxNWYzOGNhYTg3OTI0Y2U1MDdhNjAwZThiMmUzNTkwNzg1YTcwYTcyYzZlMTgzODgyN2QiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4OTNmNDBlMzc4MWViODk2YzgyZDA0NmEwODA2N2ExMWUzNWNkZjJmMWRmYWYyNmZlYTkwYjhkYjY2NzY0MTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjM5OGI2NjczZjhhZmU2MWZjMDU0ZTA0NTZkNWJlYjg4OTU3ZTNhZDVhMzM5MmFmMWIyYmQxY2JiNmNkOGNlOWEiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImFkZTM4NDBlNTg2MWRjMTdhNzU0NTI5ODA0ODI4ZjVmNTlkMGEzZTY2NWYxNzZmN2YxOTE3YzYwZGZmMzYzMWMifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_c2623bf4dbe944a7b9dde2a8a5a3619b",
+      "statement": "An input older than the stored history is applied from the oldest stored state.",
+      "evidence": [
+        {
+          "resource": "repo://src/net/Rollback.h#L134-L138",
+          "version": "repo-lines-v1:sha256:95bf765cba7ec70f1278734efeecf301fe0677a32f3f0a1498779f5cb6e9472d:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYjYyZDBlOTRlNmM4NDQ1NmM3ZTQ3MjEyNzVlYWE1Y2YxN2FhNGIxMjVjNzAzZTkwMDg5ZGI2NWM4MDI4YzkxNSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMjVhMjM4MzRkOGU0YzEyZTI3NjE4NjEwYTgzOWY4MzYwMDBiZWY4YjZkNmIxNjMyZTFmNDU4Y2UyNjIwZDRmYyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDZhYzg2OGM3YjVlNzMxNjZjMWY2ZTk3NDM0NmFhMWViZDUzNWY2NDM5ZjE4NDdkMmM1YzVjNTJhMDc1ZTlkMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiYmFkYTlhN2Q3ZjVjYjk2ZTI5OTMyNDAxNDQwY2YyYzg4YzRjZGY5YzFjNjQzZjMzNTNmYjVlYzM2NzIxOTQxZSJ9"
+        },
+        {
+          "resource": "repo://src/net/Rollback.h#L152-L158",
+          "version": "repo-lines-v1:sha256:e5090e5873de04958abfff564083cd4d6e8e714210118c320c147826399c9ee5:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMTYzYWU3NjZjMTZkOWUxY2Q0N2RkN2M1MjZlNzk2NTVhMDZhNDk3NzAxMGEyYTgwMDkyNGUyZmYwZDFjMDUxZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDg5M2Y0MGUzNzgxZWI4OTZjODJkMDQ2YTA4MDY3YTExZTM1Y2RmMmYxZGZhZjI2ZmVhOTBiOGRiNjY3NjQxMyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNTk3OGI4MmIyNzc1ODhhZmY4ZGI0ZGFjMDMwNWFkMjdhMDgyZWZlOTU5YzY5MDBkZGYwZTRiNzVhY2M1ODdiYiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZWE3NjkwMmNmMTEzM2ViMjEyOGYxMzBmNDA4NzliMDQ4YzBjNjkzZWYxYjBlMDU2ODliZWI0ODc5MDliMTVjZiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_f69ca7c97d39412594057fe724970c34",
+      "statement": "The rollback digest hashes exact float bits and leaves out block positions and enemy timers.",
+      "evidence": [
+        {
+          "resource": "repo://src/game/DoodleRollback.h#L83-L113",
+          "version": "repo-lines-v1:sha256:f119d15b96061f66ab6c9c3fc1e6b227b6a54762a921f45f41d7e2c0a433547f:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM3NzJhMDZkMWFjNjU4NWQyOWEzYTMxMDY0ZGUwMmJlMmYwOTU0OTI2M2VjNjhlNDkxZTdmNTU3ZDA4ZTc3ZTYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk0Njc2ODc1NTBiYzA5MjhjYWFlYjI1NDk5YzYzZjgzYTYwNzQyYzZjMTYwMGRmZTBiYmI4YmIxMjc0MjU1OTQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoyLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjgyYjBiZDY5YTMzYzY2YjU4ZTE2MmU4NWY2NWZlZmNmMjJiMmJiOGVmMzBhNDMwZWEyMTQ1MzdmMGE1Mzg1MzcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_2309b0c2dc9a4a529ab7daeb93c25db8",
+      "statement": "The determinism fuzzer rounds positions to 1/1024 and compares two runs in the same process.",
+      "evidence": [
+        {
+          "resource": "repo://src/game/DeterminismFuzz.h#L15-L22",
+          "version": "repo-lines-v1:sha256:39db475dba47affd1764e2ba8e988efd8f5a4afbb09ec8d5f54fa2fad88ef91d:eyJzZWxlY3RlZExpbmVDb3VudCI6OCwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYWU4YWZjYTViZDEyNGI3NjMzOWQyMjQwYzRmMWY0NzYzMDRlNzdhMDk5NmQ3YTQwYzJmZWRkNjg3MDRjZWFjMyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDEyY2EzNDVjY2Y3NWJmOWMwODA2YmNlNjk1YmU4ZGU4MDhiNzk5ODQyNTFhN2E1NGQyMDJjZjYxMDFkZDQ1MSIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiY2MyZjViMDBmOWY5NzFmNTJkNDU0NGQzNmVmZmUyYWNhMzczYzUyMzcxMzM4ODI1YjMxZGRlMjg0YWFmMzQzMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNWFhYjA2N2QxMjQyYjI0ZGVjNDJiMDczZDEzYTJlZDU0M2EzNmQ2YjhmMWJiOTYzMmU3YTE1YzVjZGEyM2NmNyJ9"
+        },
+        {
+          "resource": "repo://src/game/DeterminismFuzz.h#L63-L74",
+          "version": "repo-lines-v1:sha256:43e6b0a5676fd9491e14989b2a6be3f0eb253aff6ab85743e999196fad539273:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImMzYzlhZmI2YTgzYTAzNmMzNzk4NGI2NzgzZGUxNmU3NTI1NDdhZjQyYTgwMmE2MWVlYzI1ZTJhOTI5YjEwYTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRlZDdmNTA1ZGU0MTBiNjY5MWVhY2ZlYThhMzdjNmQ1OTZmNzY5ODJmNjllNGQ5Y2ViOWVjYzFhMmExNjI5ZjciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjUxYWUwYWViZDZhY2JlNzU3ZmY3NDA0NTA4NTcwMWY2YmU4MGU0ZmYwYmY1ZjExZDRmOGM3MzI2M2Q4NWFlMDQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_4bd68e0ece16485babfabbf793a85b2f",
+      "statement": "A timeline stores the random generator's state with every step and restores it on rewind.",
+      "evidence": [
+        {
+          "resource": "repo://src/core/sim/Timeline.h#L62-L71",
+          "version": "repo-lines-v1:sha256:5dee264ed976ac0c218f8ef753b1116c0fc5500d66100428e018776dbfdc84ca:eyJzZWxlY3RlZExpbmVDb3VudCI6MTAsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjU0Njg2ZmU5YmFlMGZhNjg0MmI5NDdjOWQ5YmYwNDNjMTYyNGU4YWEwNzJjZjdiMjNjODU2NWVmYmQ4NWYyYTEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4OTNmNDBlMzc4MWViODk2YzgyZDA0NmEwODA2N2ExMWUzNWNkZjJmMWRmYWYyNmZlYTkwYjhkYjY2NzY0MTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjMxY2Q2OTIzYjZlOWU1YWRjYmZjNWI0ZDczZWY1ZjYzYWU0ZGYwMjYyMGU2NDIzZTM3OGQ0NWVhODlhYjQ3NjgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk5NjExNmEyYWFlZTRiNGNiMjdmNzBjNzE2OWM3YzBkMDIxNTU0Njc5YjhlZjIxZDJlYWJjMWE0OTk4OTdlZmQifQ"
+        },
+        {
+          "resource": "repo://src/core/sim/Timeline.h#L85-L91",
+          "version": "repo-lines-v1:sha256:8b07d9ad8ee135f25010b7ce49e3317d0e6458fb416c87e14a69bd7d0e1e37ed:eyJzZWxlY3RlZExpbmVDb3VudCI6NywiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNzQ2NjIwZjk2YjJjZDMyODY0MDExNDc1MGVlOWZhYTViMDdkNjAwZDhiNzRlOGFjNWI3N2VjZTgxYTcyYTA5NiIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDg5M2Y0MGUzNzgxZWI4OTZjODJkMDQ2YTA4MDY3YTExZTM1Y2RmMmYxZGZhZjI2ZmVhOTBiOGRiNjY3NjQxMyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZWM4MmFjOThlM2U5MzJmYWYwODRiNWMxMTU1ZTQzOWY2NmUxOTdjOGM3M2Y2ZmI2ZGYyYzU4NzlhZDZjZmE2NCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZjFhZTQyYTY0YTZmOWE0OTQ1NWEyMzUxNDFhN2E2MjJlZGM5MDM5YmVlY2RjNmFmNDFmZTMyODdkNGFlYWUyMCJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-24T00:12:11.004Z"
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:9b48d237a19ac72795aece30336a25deb3b75d87a74c0c83b613d5ea01682764",
+  "claims": [
+    {
+      "id": "claim_12bbbcd169094e079b7d417cec07bc66",
+      "statement": "Each segment of a wall line becomes one box, and each symbol becomes a spawn.",
+      "evidence": [
+        {
+          "resource": "repo://src/game/DoodleScene.h#L101-L129",
+          "version": "repo-lines-v1:sha256:e5237eb30d751eb9919fc522d2d5ccbe737f45d132fafc0cb95475c7cae11293:eyJzZWxlY3RlZExpbmVDb3VudCI6MjksImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFkYWRjMDc2N2Q0Y2RjMGFhYmMzMjg5NmJiYTViMWVjOTk4MzZkMmYyN2Q3NDViMzk4MjlhYTIxYmViNzAzYzUiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjVhYWIwNjdkMTI0MmIyNGRlYzQyYjA3M2QxM2EyZWQ1NDNhMzZkNmI4ZjFiYjk2MzJlN2ExNWM1Y2RhMjNjZjciLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImU0NmZmMWM5ODY5YWZiMDQ2NGJkNzA1ZjI0MGNiM2U0NDdkY2ExZjZhYjBlY2VjMGJkOGQ2NzMzYTVkOGMzZjUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_7a9204f51d49489ca27d0bfd63a86667",
+      "statement": "A scene holds a wall mesh, wall boxes and entity spawns.",
+      "evidence": [
+        {
+          "resource": "repo://src/game/DoodleScene.h#L52-L56",
+          "version": "repo-lines-v1:sha256:24290a540b3b84ad151c878d8d8fe88a5b413767d7cb931ed2bc49dbc1d94891:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiNzExNDdhOGFmMDQwMmRhMDBmOTE1ZjBlOTk5YmZiOTgxYWVmN2YxYTRkNjJhYzQ0ZWM3NjVlODMzZDZlOGVlNyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYWExZDFhNjMzOTAyMjljNzk4MzQ3ZTgzYTA0MDU0NDFjOTQwMDAzNTI4NGFkMTY4YzFiZjZjZGYxZDcwYTM3MCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNmViNjVhODliZjk0ZWRhODJiNWVjNDQxNWFhYjA0NzE3YzA2YmUxZGJkNjMzZTY1OWM4OGQ0OTEzYTJkNzNkMSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiY2MyZjViMDBmOWY5NzFmNTJkNDU0NGQzNmVmZmUyYWNhMzczYzUyMzcxMzM4ODI1YjMxZGRlMjg0YWFmMzQzMiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_55ca90b88f524dec84b90635559e6f48",
+      "statement": "Levels are stored as JSON with the format name doodle-level and version 1.",
+      "evidence": [
+        {
+          "resource": "repo://src/game/LevelFormat.h#L38-L42",
+          "version": "repo-lines-v1:sha256:5ad5c4497dfab52577bacbca16fbc9652f4a5709fdd7c0ab765dddb34fa099ff:eyJzZWxlY3RlZExpbmVDb3VudCI6NSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZjZiNmE2OTM2MmFmMGE4OGY4ODFjNzA5YmQyNDVhYWI2OWNlYmE3YmUxMmE5Y2RhMDFkODM5NmU1N2Y4NDUxNSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNTE4YmU4NGIwNzVjZWMxN2FjZTUyNTdlOGQyYTA3ODk5YzEwODQ5MGM0NjhkMzczZmFhMjk1MDBlODZkODU0NCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNWFhYjA2N2QxMjQyYjI0ZGVjNDJiMDczZDEzYTJlZDU0M2EzNmQ2YjhmMWJiOTYzMmU3YTE1YzVjZGEyM2NmNyIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNjI1NTlkY2U1OGE5NzU4MzUyYjMwM2JjNTI5NTMzN2NmODY5YTk0ZWJjOTE1NmUzMzdjODZmMDlhOWUwYmYzZSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_8a9e2ec56e7e4712846a549a0c9e4efd",
+      "statement": "Reading a level does not check the format name or version; hasValidLevelHeader does that separately.",
+      "evidence": [
+        {
+          "resource": "repo://src/game/LevelFormat.h#L69-L80",
+          "version": "repo-lines-v1:sha256:3f8e4d2e7ba65df8acf6bdaf3fa685391cd9e4c65ad8750f9fe51f6e97c7822b:eyJzZWxlY3RlZExpbmVDb3VudCI6MTIsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjgwN2I0ODRjNGI4NDZlMDlhY2FiNTcxNGI0YWU4ZTkxMmZhNjMxNzBhN2NkODhhYzZjYjUxYTNlYjg4OWQ1OGIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijg0ZjJlMGUwY2M0NjFlYzZkZjRhZjc1MTQyOTYxOWU1ZTQ1MmRjMjA5ZDU0MGYwMDJhMzI5YzNiYTljZDZjZmMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImYyNjk3NzM5MTdiOWRkYzFiOGJmZGJhNWIzOTJlMjE2YTdiNzI0M2Y5ZjRjOWE5ODViNDJjYWY5ZjQyOWQyMWIiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImJkNjZkM2VkOWVhNWMwOWI4ODU4ODRkNWVjZjhmMzEyMjdmMDE1NzdjY2Q2NTM2ZWQ3MWM1YjFiOTM4YzE4OWMifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-24T00:12:11.004Z"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:1a9486f8f2edf121dc3a01f0f65e86bd26acf1c429217d97bdde26085c397291",
+  "claims": [
+    {
+      "id": "claim_127c3ddcfc274011b1d2336fe4665394",
+      "statement": "The library compiles only two source files; the rest of it is headers.",
+      "evidence": [
+        {
+          "resource": "repo://CMakeLists.txt#L21-L34",
+          "version": "repo-lines-v1:sha256:2fd04a4fc7d7f3def5a0c13eef7dd57e3acecc0eed5e8b36becde001944c1c98:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFiNDc3NjgxOGEwMGU3ZGExZThhOGM1NmMzMDU1OTdlYTg2NzkyN2VjMTA3ODE1OTRlNGMyNTVjMjU3OWU1OGEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZhZmJhMDUyN2MzOTUzYzRiNmUwZTViNTczOWJhODM2MTJmODA1M2JjZGM5NDY2NzMwMTkzY2QxZDU5MGI0MDgiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImZkNDFiNTJmNWU1YTMzZWY5ZDc5NzMyYmRjMTIxMzNlNmYwMGU4YWFmZmE4ZTA3NzkyNGRlNDNkNTRmMTcxMzUiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjMwNjI1ZDZiNzE3ODY4ZGJiYzBlNTQyM2MyN2MxYzcwYzU2Y2U3YmRkNmU5OTRhNzYyY2I3OWRmNGVkNzZjOGUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_bb95871a7f694007bfe1f2a50f058eab",
+      "statement": "Every tests/test_*.cpp file becomes its own program and CTest entry with the label headless.",
+      "evidence": [
+        {
+          "resource": "repo://CMakeLists.txt#L56-L70",
+          "version": "repo-lines-v1:sha256:cd0fd33125f1641909a78dafdcebce2a15deba7897700c440b16b2489e1f3a91:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjViZjBkZWExMDBjYTY5YzFiNGU5MzFhMDUzODI1Y2RiMTg1MWQ3NGNhNGM5ODY2YTE3M2E0MmNkNTVhMzIzYWIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjAxZGM5ZTk1YjcwNWM5YjJmNGJkNjdkY2Y0ZDExZWRjYTBjY2U2ZDRhZTQ4ZThlYmY2YTU5NjFiYmI1OTRjOTAiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImMzZTc1MzczMTNkNjY2YzFiNWYwMmM2MTYxOThlNDhkMzdkZGI2MDkzZDg5MGM0MmY3NmJlOWU1ZjdmZTU2OTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6Ijk2OTBmMjIyMmY3ZTZlZmY3NTNkZWJmZTdlYTI3NDY4YWIyZjY3YTBjZjYxOGYxNzNkYjY5ZWUyZWYxMTRhODUifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-24T00:12:11.004Z"
+  }
+}

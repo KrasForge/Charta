@@ -23,7 +23,7 @@ All vertical-slice tests passed.
 
 *The vertical slice imports a GeoJSON neighborhood and bakes a nav grid from it. It then routes a 200-agent crowd over flow fields, rewinds to tick 1000 and replays, and the replay matches the first run exactly. It needs no GPU, no window and no dependencies. Source: [`tests/test_vertical_slice.cpp`](tests/test_vertical_slice.cpp), built on [`src/game/VerticalSlice.h`](src/game/VerticalSlice.h).*
 
-The same pipeline runs **Doodlebound**: you draw a dungeon on paper, photograph it and play it in 3D ([concept](PHONE_GAME_CONCEPT.md), [design](PHONE_GAME_DESIGN.md)). The Android build of it is described in the [runbook](docs/ANDROID_DEMO_RUNBOOK.md). Testers receive the [handoff guide](docs/ANDROID_DEMO_HANDOFF.md) with a signed build, the [evidence index](docs/evidence/ANDROID_EVIDENCE_INDEX.md) tracks what has been verified, and emulator screenshots are in [`docs/evidence/`](docs/evidence/).
+The same pipeline runs **Doodlebound**: you draw a dungeon on paper, photograph it and play it in 3D ([concept](PHONE_GAME_CONCEPT.md), [design](PHONE_GAME_DESIGN.md)). The Android build of it is described in the [wiki](docs/platforms/android.md). Testers receive the [handoff guide](android/HANDOFF.md) with a signed build.
 
 <details>
 <summary>Contents</summary>
@@ -123,12 +123,12 @@ flowchart TD
 ```
 
 * **Headless core and engine wiring:** the gameplay and pipeline logic lives in header-only modules that depend only on `std` (`DungeonGame.h`, `Solver.h`, `GeoJsonImporter.h`, `cv/*.h`). These modules don't use OpenGL, GLFW or ImGui, and they are unit-tested on their own. The renderer, Bullet, OpenAL and the ImGui editor are thin glue that drives them.
-* **Deterministic simulation:** `update(GameInput, dt)` mutates plain data with no clocks and no RNG unless one is seeded. Floating-point state is quantized into a `stateDigest`. On the same platform, the same seed and inputs produce a bit-identical trajectory, which lets runs be rewound and verified.
+* **Deterministic simulation:** `update(GameInput, dt)` mutates plain data with no clocks and no RNG unless one is seeded. `stateDigest` hashes the exact bits of the positions. On the same platform, the same seed and inputs produce a bit-identical trajectory, which lets runs be rewound and verified.
 * **Data-oriented ECS:** entities are stored in an archetype / SoA layout with generational handles and cache-friendly `view<...>().each()` iteration (`src/core/ecs`). Crowds, spawns and the editor inspector all run on it.
 * **Capture pipeline:** a photo is rectified, vectorized, run through topology extraction and symbol / glyph recognition (`src/cv`), then turned into `EntitySpawn`s. A captured level is checked by the solver and auto-repaired if it can't be solved.
 * **Rollback netcode:** clients predict, detect mispredictions through state digests, and re-simulate (`src/net`, `src/game/DoodleRollback.h`). Versus, FFA and co-op results are replays that are re-simulated and checked against a recorded digest, so a tampered run fails verification.
 
-Deep-dive design notes: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) and [`docs/DEVELOPER_ADD_A_MECHANIC.md`](docs/DEVELOPER_ADD_A_MECHANIC.md).
+Deep-dive design notes: [overview](docs/architecture/overview.md) and [add a mechanic](docs/workflows/add-a-mechanic.md).
 
 ---
 
@@ -187,7 +187,7 @@ Workload: `pos += vel * dt` over every entity for 50 frames. The checksums of th
 | 1M entities: iteration | 2542.3 ms (50.9 ns/update) | **88.9 ms (1.78 ns/update)** | 28.6× faster |
 | 1M entities: memory | 412.0 MiB | **61.8 MiB** | 6.7× less |
 
-Absolute timings depend on the machine. Earlier runs on other hardware measured 40–60× speedups ([`docs/ECS_BENCHMARK.md`](docs/ECS_BENCHMARK.md)). The memory ratio holds steady across machines.
+Absolute timings depend on the machine. Earlier runs on other hardware measured 40–60× speedups. The memory ratio holds steady across machines.
 
 The CI performance gate (`./perf_gate --check tools/perf_baseline.csv`) reports each workload as a ratio to a fixed calibration loop, so its numbers carry across machines. On the hardware above, every metric came out at or below baseline (`fixed` −0.8%, `rng` −35.8%, `sim` −19.7%, `state_hash` +0.3%).
 
@@ -197,7 +197,7 @@ The CI performance gate (`./perf_gate --check tools/perf_baseline.csv`) reports 
 
 * **Determinism is scoped to the simulation cores and to one platform:** the bit-exact guarantees cover `DungeonGame`, the crowd sim, rollback and replay. They don't cover Bullet3 physics or the visual particle system, which aren't part of `stateDigest`. Digests are compared on the same platform, and bit-exact results across compilers or CPU architectures aren't claimed.
 * **The capture vocabulary is fixed:** photo recognition reads a defined symbol and colour legend (green = start, blue = exit, yellow = coin, red = enemy, plus glyph digits for `@id` links). Arbitrary drawings aren't interpreted. Images are capped at 1024 × 1024, and level JSON over 1 MiB is rejected over JNI.
-* **Android isn't signed off:** the APK builds for arm64-v8a and x86_64 and passes emulator smoke tests. Verification on physical devices and the final demo sign-off are still open ([acceptance checklist](docs/ANDROID_DEMO_ACCEPTANCE.md)).
+* **Android isn't signed off:** the APK builds for arm64-v8a and x86_64 and passes emulator smoke tests. Verification on physical devices and the final demo sign-off are still open.
 * **The renderer is classic OpenGL:** it uses forward shading with OpenGL 3.3 core on desktop and GLES 3.0 on Android. There's no Vulkan, Metal or D3D12 backend, and no deferred or clustered lighting.
 * **Not a general-purpose engine:** Charta doesn't try to compete with Godot or Unreal on asset pipelines, a visual scripting editor or console support. Its focus is world-from-data and deterministic simulation.
 
@@ -255,7 +255,7 @@ Charta/
 ├── android/          # Doodlebound GameActivity host (Gradle + NDK)
 ├── scripts/          # Android packaging / smoke / device-report scripts
 ├── assets/           # levels, models, textures, printable drawing kit
-└── docs/             # architecture, guides, per-subsystem notes, Android evidence
+└── docs/             # wiki, generated with OpenWiki
 ```
 
 ---
@@ -264,7 +264,7 @@ Charta/
 
 Release history is in [`CHANGELOG.md`](CHANGELOG.md). Current development is on the `1.0.1-dev` line.
 
-* [ ] **Android device quality** (M30, [backlog](docs/ANDROID_DEMO_BACKLOG.md)): automated user journeys, real-photo capture qualification, frame-pacing and memory profiling, and a matrix of physical devices. This turns emulator-verified into phone-verified.
+* [ ] **Android device quality** (M30): automated user journeys, real-photo capture qualification, frame-pacing and memory profiling, and a matrix of physical devices. This turns emulator-verified into phone-verified.
 * [ ] **Android save and share** (M29): saved levels, drafts and progress persisted atomically, plus level sharing between phones and a paper-vs-3D comparison export.
 * [ ] **Android demo handoff** (M31): a reproducibly configured signed APK, a recorded phone demonstration, an evidence index and the final sign-off.
 
@@ -272,7 +272,7 @@ Release history is in [`CHANGELOG.md`](CHANGELOG.md). Current development is on 
 
 ## Documentation, References & License
 
-* **Docs:** [Architecture map](docs/ARCHITECTURE.md) · [Developer guide: add a mechanic](docs/DEVELOPER_ADD_A_MECHANIC.md) · [Player guide](docs/PLAYER_GUIDE.md) · [Level format](docs/DOODLE_LEVEL_FORMAT.md) · [Android runbook](docs/ANDROID_DEMO_RUNBOOK.md) · per-subsystem notes in [`docs/`](docs/)
+* **Docs:** [Wiki quickstart](docs/quickstart.md) · [Architecture](docs/architecture/overview.md) · [Add a mechanic](docs/workflows/add-a-mechanic.md) · [Android](docs/platforms/android.md) · [Guide for testers](android/HANDOFF.md)
 * **Direction:** [`EXPANSION_IDEAS.md`](EXPANSION_IDEAS.md), [`PHONE_GAME_CONCEPT.md`](PHONE_GAME_CONCEPT.md), [`PHONE_GAME_DESIGN.md`](PHONE_GAME_DESIGN.md)
 * **References / Lineage:** GGPO-style rollback and input prediction (`src/net/Rollback.h`), flow-field crowd navigation built with one Dijkstra pass from the goal (`src/core/sim/Crowd.h`), and OpenStreetMap / GeoJSON as source data. Zero external C++ dependencies in `charta_core` (plus Android GameActivity / GLES3 in `android/`).
 * **Contributing:** issues and PRs are welcome. Add a headless test under `tests/` for new core logic, since the cores are designed to be tested without a GL context.
