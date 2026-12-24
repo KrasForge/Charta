@@ -10,4 +10,4 @@ render of the SVG was passed through `doodle::interpretPhoto`: it produced seven
 polylines and exactly one of each intended symbol, with `readyToPlay()` true. The automated
 `test_doodle_phone_sheet` regression constructs the same basic pattern at normal, dim and
 bright levels without graphics or Android dependencies. These checks are synthetic; physical photo quality still requires
-the [device acceptance plan](../../docs/ANDROID_DEMO_ACCEPTANCE.md).
+a test on a device.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Measure the Android demo against the budgets in docs/ANDROID_DEMO_ACCEPTANCE.md (A23 / #444).
+# Measure the Android demo against the budgets in docs/platforms/android.md (A23 / #444).
 #
 # Prints a Markdown report with raw samples and p50/p95 for:
 #   - cold launch (am start -W TotalTime) over N launches

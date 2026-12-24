@@ -1,9 +1,7 @@
 # Doodlebound Android demo: handoff guide
 
 This is the guide that ships with a signed demo package. It covers installing and playing
-the demo for testers, then rebuilding and supporting it for developers. The
-[acceptance plan](ANDROID_DEMO_ACCEPTANCE.md) is the release gate, and the
-[evidence index](evidence/ANDROID_EVIDENCE_INDEX.md) says what has actually been verified.
+the demo for testers, then rebuilding and supporting it for developers.
 Nothing on this page claims a physical-phone result.
 
 ## What is in a demo package
@@ -76,7 +74,6 @@ does include it.
 - Review checks for missing elements and unclear symbols. It does not prove that every
   level using advanced mechanics can be solved.
 - Real-phone camera quality, touch feel, thermals and frame pacing are still being qualified.
-  See the evidence index for current status.
 
 ### When something goes wrong
 
@@ -92,8 +89,8 @@ personal file paths and photos from logs before attaching them.
 
 ## For developers
 
-- **Build and QA procedure:** the [build and operator guide](ANDROID_DEMO_RUNBOOK.md) and the
-  [Android host README](../android/README.md) cover the pinned toolchain, debug builds and the
+- **Build and QA procedure:** the [Android page of the wiki](../docs/platforms/android.md) and the
+  [Android host README](README.md) cover the pinned toolchain, debug builds and the
   emulator suite.
 - **Reproducible signed build:** commit your changes, then run the Android demo workflow with
   a `version_code` input or push a tag named `doodlebound-v<versionName>+<versionCode>`, for
@@ -113,7 +110,7 @@ personal file paths and photos from logs before attaching them.
 ## License inventory
 
 Everything packaged in the APK, with its license. The full texts are in
-[NOTICE.txt](../android/app/src/main/assets/NOTICE.txt), which the app bundles and displays.
+[NOTICE.txt](app/src/main/assets/NOTICE.txt), which the app bundles and displays.
 
 | Component | Source | License |
 | --- | --- | --- |

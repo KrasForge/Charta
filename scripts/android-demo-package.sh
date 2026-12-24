@@ -51,7 +51,7 @@ for abi in arm64-v8a x86_64; do
 done
 # Handoff bundle (A26): guide, license notices and the printable drawing sheet.
 mkdir -p "$output/docs" "$output/printables"
-cp "$repo/docs/ANDROID_DEMO_HANDOFF.md" "$output/docs/"
+cp "$repo/android/HANDOFF.md" "$output/docs/ANDROID_DEMO_HANDOFF.md"
 cp "$repo/android/app/src/main/assets/NOTICE.txt" "$output/docs/"
 cp "$repo/assets/printables/doodlebound-three-room.svg" \
    "$repo/assets/printables/doodlebound-three-room.png" "$output/printables/"
