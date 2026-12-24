@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:039dd586bf4d11de052dc3a0673a8202468a490b0592112e1d0c24bc4ef9a292",
+  "claims": [
+    {
+      "id": "claim_ddfcee80daa14a529badb624e06c5fca",
+      "statement": "The rollback state comparison and the digest each list the compared fields by hand.",
+      "evidence": [
+        {
+          "resource": "repo://src/game/DoodleRollback.h#L21-L55",
+          "version": "repo-lines-v1:sha256:a9d825a4f6faae63ce80ba23960aab7484174be8224dcf317eac3329b64192be:eyJzZWxlY3RlZExpbmVDb3VudCI6MzUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMyMmJiNzE3NTZlMTliMDdiMzA2N2NhOWNjMmE4OGMzYmMzMWJlYzg2NGRkYzA3YTRiNzhhMzZmOTFmMGNiZDgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4OTNmNDBlMzc4MWViODk2YzgyZDA0NmEwODA2N2ExMWUzNWNkZjJmMWRmYWYyNmZlYTkwYjhkYjY2NzY0MTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImEzZmY2ZGZhYTk2YTQyNGM3YjBiNjI5ZDMyNjFlMTZjNjIxNjgzZjMxNDRjMDljMTIzZTQ3NDQzYTg4YjgwZGMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjU2ZGFmOWM1OGFhY2Q0ZTVhZGE3NDRlZjZjNzUzN2Y5NDVkMjhkOThmOWQwN2UzY2RmODRjYTNmYjY4MTRhNjAifQ"
+        },
+        {
+          "resource": "repo://src/game/DoodleRollback.h#L83-L113",
+          "version": "repo-lines-v1:sha256:f119d15b96061f66ab6c9c3fc1e6b227b6a54762a921f45f41d7e2c0a433547f:eyJzZWxlY3RlZExpbmVDb3VudCI6MzEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM3NzJhMDZkMWFjNjU4NWQyOWEzYTMxMDY0ZGUwMmJlMmYwOTU0OTI2M2VjNjhlNDkxZTdmNTU3ZDA4ZTc3ZTYiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk0Njc2ODc1NTBiYzA5MjhjYWFlYjI1NDk5YzYzZjgzYTYwNzQyYzZjMTYwMGRmZTBiYmI4YmIxMjc0MjU1OTQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjoyLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjgyYjBiZDY5YTMzYzY2YjU4ZTE2MmU4NWY2NWZlZmNmMjJiMmJiOGVmMzBhNDMwZWEyMTQ1MzdmMGE1Mzg1MzcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_4785cc079400457e9270d08e09c5c379",
+      "statement": "Things that block the player are checked in blocked, and things that block a pushed block in canPlaceBlock.",
+      "evidence": [
+        {
+          "resource": "repo://src/game/DungeonGame.h#L128-L140",
+          "version": "repo-lines-v1:sha256:be1c21516ec5a95a41132f3199d257f1cf398a8a7eace9528cc6059f3ac8b937:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjMyNDdmZmFkYTQyMTg3ODMwYjc1N2FmYmE0ZDVlMTQ3OTk0ODk5MTI2MjIzMDk4ZDYzMTVlY2JlZDYzYjQxOTIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4OTNmNDBlMzc4MWViODk2YzgyZDA0NmEwODA2N2ExMWUzNWNkZjJmMWRmYWYyNmZlYTkwYjhkYjY2NzY0MTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjYwMWU5NmNkMjQ0NWU3NjRjOTg3YmVjOGQ2MDM1OTZjMTNlNjY1YTMzMDU1MTA2MzFhMWFkZjI4OWU2OTJkZjkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImE5ZWY5YjEwMjg4ZjlhYzgwMDlhZTEzZjk4Y2JjNDc2YjNlM2I4MDk2YjRlMThlMzBmY2Y1MzczYTY0Y2E4OGQifQ"
+        },
+        {
+          "resource": "repo://src/game/DungeonGame.h#L289-L306",
+          "version": "repo-lines-v1:sha256:84b15db1276b738438c921a27f0ac2e9bde2f656a9a21fe264e8b66a5fd34f01:eyJzZWxlY3RlZExpbmVDb3VudCI6MTgsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6Ijk4Yjk3ZjZkNDIzZjA2ZDc1MDMxY2JjMzk3ODlmZGUxNmQyOTViMTZiNjFjMDcwMzg3Y2MwY2FkNDY5N2E5MDciLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4OTNmNDBlMzc4MWViODk2YzgyZDA0NmEwODA2N2ExMWUzNWNkZjJmMWRmYWYyNmZlYTkwYjhkYjY2NzY0MTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6Ijk5OWJkZWZlZWFjYTYzNDBlMDI5MGRjODZlODg5Yzg5ZDVlMTg5YWE1YmE0NGI1ODViM2I3MDczNGY0YTYyZDgiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjQ5ZTZlMjA5YWJkODZjYjllZTgwMTQxOTRmY2I3ZjNlZGUxOGU2MzE0M2ZkNzdmZTAyZGI3MGZjMjliZTliMjEifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-24T00:12:11.004Z"
+  }
+}

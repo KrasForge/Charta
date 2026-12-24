@@ -1,0 +1,82 @@
+{
+  "schemaVersion": 1,
+  "pages": {
+    "/docs/architecture/overview.md": {
+      "pageVersion": "sha256:9b48d237a19ac72795aece30336a25deb3b75d87a74c0c83b613d5ea01682764",
+      "completedBy": "claude-code",
+      "completedRunId": "49dd15de-6823-4e00-823b-6856ff3778e3",
+      "gitHead": "d3e45345285fc2800eb0b3c2ebdca4d43b6b721f",
+      "sourceFingerprint": "sha256:df85023d792f8d6bc7f84835ab03013488c38d6418a1542e369953abae825262"
+    },
+    "/docs/capture/photo-and-import.md": {
+      "pageVersion": "sha256:d3c1dc24a7d84ae9746bae5a242cd3a765396bd15ca5305ee6c3da08500e719d",
+      "completedBy": "claude-code",
+      "completedRunId": "49dd15de-6823-4e00-823b-6856ff3778e3",
+      "gitHead": "d3e45345285fc2800eb0b3c2ebdca4d43b6b721f",
+      "sourceFingerprint": "sha256:df85023d792f8d6bc7f84835ab03013488c38d6418a1542e369953abae825262"
+    },
+    "/docs/levels/sharing-and-backend.md": {
+      "pageVersion": "sha256:5418e2e986e4bdf44f2b9e3e87b87805619a3f28dd149bf488f9ea3a0ce4c472",
+      "completedBy": "claude-code",
+      "completedRunId": "49dd15de-6823-4e00-823b-6856ff3778e3",
+      "gitHead": "d3e45345285fc2800eb0b3c2ebdca4d43b6b721f",
+      "sourceFingerprint": "sha256:df85023d792f8d6bc7f84835ab03013488c38d6418a1542e369953abae825262"
+    },
+    "/docs/levels/solver-and-repair.md": {
+      "pageVersion": "sha256:d15e1c860f2cf22854ed75b1a906d9ea8f69822fb2710fee2083dbcb5bfb973b",
+      "completedBy": "claude-code",
+      "completedRunId": "49dd15de-6823-4e00-823b-6856ff3778e3",
+      "gitHead": "d3e45345285fc2800eb0b3c2ebdca4d43b6b721f",
+      "sourceFingerprint": "sha256:df85023d792f8d6bc7f84835ab03013488c38d6418a1542e369953abae825262"
+    },
+    "/docs/platforms/android.md": {
+      "pageVersion": "sha256:25ee650abcba846dffd8d2c1ec3a95f7cfbc72325ad54077b656ec03b17a843f",
+      "completedBy": "claude-code",
+      "completedRunId": "49dd15de-6823-4e00-823b-6856ff3778e3",
+      "gitHead": "d3e45345285fc2800eb0b3c2ebdca4d43b6b721f",
+      "sourceFingerprint": "sha256:df85023d792f8d6bc7f84835ab03013488c38d6418a1542e369953abae825262"
+    },
+    "/docs/platforms/web-and-wasm.md": {
+      "pageVersion": "sha256:b16a85df2c655fb5ce69d69c88a7a5ad64f93cabaaf7f16e673a0273a0ebaa00",
+      "completedBy": "claude-code",
+      "completedRunId": "49dd15de-6823-4e00-823b-6856ff3778e3",
+      "gitHead": "d3e45345285fc2800eb0b3c2ebdca4d43b6b721f",
+      "sourceFingerprint": "sha256:df85023d792f8d6bc7f84835ab03013488c38d6418a1542e369953abae825262"
+    },
+    "/docs/quickstart.md": {
+      "pageVersion": "sha256:1a9486f8f2edf121dc3a01f0f65e86bd26acf1c429217d97bdde26085c397291",
+      "completedBy": "claude-code",
+      "completedRunId": "49dd15de-6823-4e00-823b-6856ff3778e3",
+      "gitHead": "d3e45345285fc2800eb0b3c2ebdca4d43b6b721f",
+      "sourceFingerprint": "sha256:df85023d792f8d6bc7f84835ab03013488c38d6418a1542e369953abae825262"
+    },
+    "/docs/simulation/determinism-and-rollback.md": {
+      "pageVersion": "sha256:b97d964772a42f1fbdb0ab99fbce14d6f896cc619a8b4723d5438f6649d3004e",
+      "completedBy": "claude-code",
+      "completedRunId": "49dd15de-6823-4e00-823b-6856ff3778e3",
+      "gitHead": "d3e45345285fc2800eb0b3c2ebdca4d43b6b721f",
+      "sourceFingerprint": "sha256:df85023d792f8d6bc7f84835ab03013488c38d6418a1542e369953abae825262"
+    },
+    "/docs/simulation/dungeon-game.md": {
+      "pageVersion": "sha256:7baf62adbd5273c62159ce0a29668c6c9e90d636d4a368b1970175a783828707",
+      "completedBy": "claude-code",
+      "completedRunId": "49dd15de-6823-4e00-823b-6856ff3778e3",
+      "gitHead": "d3e45345285fc2800eb0b3c2ebdca4d43b6b721f",
+      "sourceFingerprint": "sha256:df85023d792f8d6bc7f84835ab03013488c38d6418a1542e369953abae825262"
+    },
+    "/docs/testing/tests-and-gates.md": {
+      "pageVersion": "sha256:31fae1dab23147d7af4ebb3106831c33f2bff22416cfe8195cf1250af58c06e5",
+      "completedBy": "claude-code",
+      "completedRunId": "49dd15de-6823-4e00-823b-6856ff3778e3",
+      "gitHead": "d3e45345285fc2800eb0b3c2ebdca4d43b6b721f",
+      "sourceFingerprint": "sha256:df85023d792f8d6bc7f84835ab03013488c38d6418a1542e369953abae825262"
+    },
+    "/docs/workflows/add-a-mechanic.md": {
+      "pageVersion": "sha256:039dd586bf4d11de052dc3a0673a8202468a490b0592112e1d0c24bc4ef9a292",
+      "completedBy": "claude-code",
+      "completedRunId": "49dd15de-6823-4e00-823b-6856ff3778e3",
+      "gitHead": "d3e45345285fc2800eb0b3c2ebdca4d43b6b721f",
+      "sourceFingerprint": "sha256:df85023d792f8d6bc7f84835ab03013488c38d6418a1542e369953abae825262"
+    }
+  }
+}

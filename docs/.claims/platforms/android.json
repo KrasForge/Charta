@@ -1,0 +1,50 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:25ee650abcba846dffd8d2c1ec3a95f7cfbc72325ad54077b656ec03b17a843f",
+  "claims": [
+    {
+      "id": "claim_9067ea25f6f9439cae2eb0babd70d864",
+      "statement": "A release build stops when a signing variable is missing.",
+      "evidence": [
+        {
+          "resource": "repo://android/app/build.gradle.kts#L6-L16",
+          "version": "repo-lines-v1:sha256:a63f135084c1569092119d08e3ced29e93ef629f2adb12e6957429929f33c74e:eyJzZWxlY3RlZExpbmVDb3VudCI6MTEsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImQyMzhmNzM4ODAwNTE1NjAxNGYyNzQ4ZmZjMGM1MWYyOWZmMjQyNDQ0MmQxN2QxNTU4MjM1OTg3YzIzOWVmMjEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQxMmNhMzQ1Y2NmNzViZjljMDgwNmJjZTY5NWJlOGRlODA4Yjc5OTg0MjUxYTdhNTRkMjAyY2Y2MTAxZGQ0NTEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjQ5MjFhNGJhYzFkODMyMDdkNTU3MjNhMTk2ODQwMDQyNGQ3MjFjMGUwZGFjOWE0MGYxM2ZhYWVlOTMxZGU2OTkiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjRiN2Y3MmU4NWYzOTVmNjg3MjkyZGJjY2NkNDlmOTFlN2QxNjQ2ZDA1NTczMzcwNTZkZDRkMTYxNDk3YWY4OWUifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_8cdde0b097d94135a2ef31c71353772c",
+      "statement": "The app supports Android API 29 and newer on arm64 and x86_64.",
+      "evidence": [
+        {
+          "resource": "repo://android/app/build.gradle.kts#L23-L31",
+          "version": "repo-lines-v1:sha256:f749753f05d96bf255115aef1c62153b12a239c43dd070ca7469ed4863fa5a92:eyJzZWxlY3RlZExpbmVDb3VudCI6OSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiOTU1NDIyOTUwYTc2MmM5MTdkNzAwNzc1MmRjYzMzNGI5MzY1M2Q2ZWM1NWI3MWRjNDcwZmE4NmQwZGE3NDk5OCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZjA5MjY0NTg5YTViZThmMDY0YTJjZjcxZWY4Njk1ODQ0MzI2NjgxZDAzODFlYTQwYWFiYmExZWJmOGRmMzM4MiIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNWY2ZmY1ODJmMjIzZDNmNGExZmU2NTA5ZDY4MzRiMmNlZDY1MDkwYzY0OTA2NDJhYWVhODk3ZjkzYzQ0NDMzOSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMTE5NDcyZjc5Yzc3YmMzNDFhNGNkYTAzYTVlNzVkZmMzN2VkMTczYWQ5NTMxMzVjNGJkYTljZTQyNTYxOTRmNiJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_93c20d1dfbff47919a59da5153dd4466",
+      "statement": "Packaging refuses uncommitted changes and a changed commit during the build.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/android-demo-package.sh#L13-L27",
+          "version": "repo-lines-v1:sha256:79bd7781f1edaf3c1d0fe3b7706973a9797ba414b7959bc0ef69027e8facda6f:eyJzZWxlY3RlZExpbmVDb3VudCI6MTUsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQwYzVlOTZhYzhkZjEyMjA0NDk3ZTU2ODgxOWIyNTkyMzlkNzkxMjhmNGFiMzU0NTgxZjMyMzUyNzhhYmE2MmQiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjM3NjlkMjM3Y2Q0MjBiOWQzOGI5ODFhMGE0ZjY3NzAxOTBhNGE4M2RjYTFmZTU2YzRmNWJhMWUyY2JjMGVmNzYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImY0MWE0MDM1OWI3MjYxNjljODJmOGM4YjM4OWEwYzI1OGFkZWVmMjhhOGFmOTRkOWE4MjM0YjY5ZTMyZGVmNDAiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjJlZWI1MDcxYWM3NDEyMWRkMjViZGVkMWJhMmExZDE4MzIyOGU1OWJkNTAxMDhmYTMxNDlhZTU2M2NkNzNlZWQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_cbaf37b6259144038bb0c7038bd1534b",
+      "statement": "Packaging refuses to overwrite an existing artifact folder.",
+      "evidence": [
+        {
+          "resource": "repo://scripts/android-demo-package.sh#L33-L34",
+          "version": "repo-lines-v1:sha256:29778917254d021babda9c06d8c2dffada754bbadeee8c7a54f4bd8fcf128a2e:eyJzZWxlY3RlZExpbmVDb3VudCI6MiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMTlkMDFjZGNiOWRlMjQ5MjY1ZjEyODY0YThkODY1ZGRlM2IxMWMwNTQyOTBkYjVjYTdjMmUzYTNkNzJkMTU5MyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNWZiMDgwMDZiZTMyZmU4YjE1ZTJmMWRhYTYzMjZkNzFiN2Q1ZjFkODIyOTgzZmQ3YTJkNDk5MjEyYTE1YjUwYyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzA1OWM4ODJiZDVhM2Y1NTUyZTM5YWJiMWM1MDgwOTZhNjY5MWIzOTc0OTM1YjkwNmRhNzJlNmZiNDQ2MTE1OSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiODc3ZTE2NGY1ZjUzZjQ4ZGNiMGY2MDA3OGQ5MDUxODgzMTA2YTgzMzVjOGI4MjA5YjQ1M2E3MmIyMDc2M2M2ZiJ9"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-24T00:12:11.004Z"
+  }
+}

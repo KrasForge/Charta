@@ -1,0 +1,72 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:d15e1c860f2cf22854ed75b1a906d9ea8f69822fb2710fee2083dbcb5bfb973b",
+  "claims": [
+    {
+      "id": "claim_ccbab335fa3441bebdd04ff5b29510cb",
+      "statement": "Without blocks, a cell is open if it does not touch a wall; doors, toggle walls and hazards are not considered.",
+      "evidence": [
+        {
+          "resource": "repo://src/game/Solver.h#L333-L349",
+          "version": "repo-lines-v1:sha256:193217cf154b0426c54b3a04cebe632c6a6689793858a724002735e8124e3239:eyJzZWxlY3RlZExpbmVDb3VudCI6MTcsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6ImFkZThjMzNiNjdhMTg5ZjE3MTU0OTQ1OTg4NzEyNDM0MTQ2OGNlZjllYjFmOTgxZWY1MjllMTAzNGZkMjE2ZjgiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjQ4OTNmNDBlMzc4MWViODk2YzgyZDA0NmEwODA2N2ExMWUzNWNkZjJmMWRmYWYyNmZlYTkwYjhkYjY2NzY0MTMiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjRlNTE1M2RkZDI1MGE1ZjUwYjE3NTU2ZWY2MDA2YTI1MDM1NmIxNTgzNmU2YmFlNmJlZTExYzNjMzU5ZmUwOGQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImZhZWEwYjY3MjZjMmEzZjY2N2FmYmFmMGFhNmVlYjA3MTEzYWY4MjE1OTYyODg2Y2JiYjExNDgyNWZjNzMzYzQifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_cf67b19bb7a940a1ad1ff9bb9ba13593",
+      "statement": "With blocks, closed doors and solid toggle walls block the way and are never opened during the search.",
+      "evidence": [
+        {
+          "resource": "repo://src/game/Solver.h#L190-L195",
+          "version": "repo-lines-v1:sha256:bb950ac1008a75ca329d1068c91d7d7b474a24b6f0eba21fd03a8a7f726d43ca:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYWJhYzM2NzQzNmQ3MTkxN2ZhMzk3NzQ4ZjE4NzI5MDVkODA3ZTFkNWYzZDRiYzk2YzQ1ZmMxNGQ3YjcyNmU3MSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiNDg5M2Y0MGUzNzgxZWI4OTZjODJkMDQ2YTA4MDY3YTExZTM1Y2RmMmYxZGZhZjI2ZmVhOTBiOGRiNjY3NjQxMyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNGU1MTUzZGRkMjUwYTVmNTBiMTc1NTZlZjYwMDZhMjUwMzU2YjE1ODM2ZTZiYWU2YmVlMTFjM2MzNTlmZTA4ZCIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZmFlYTBiNjcyNmMyYTNmNjY3YWZiYWYwYWE2ZWViMDcxMTNhZjgyMTU5NjI4ODZjYmJiMTE0ODI1ZmM3MzNjNCJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_f658e7370ffe476dab72b62f46a1c3c1",
+      "statement": "A level with more coins than maxCoinsExact, 16 by default, is reported as not solvable.",
+      "evidence": [
+        {
+          "resource": "repo://src/game/Solver.h#L18-L23",
+          "version": "repo-lines-v1:sha256:23c82cca487d034b46d0ad6149f7bcd918f81f664a2864cbcf0752d277a4d57f:eyJzZWxlY3RlZExpbmVDb3VudCI6NiwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiODYxNjE3ZmExNWU4Yjg5NzIyMzEzMzAwMjA0NmU4YTQyYjNmNTQ5Nzg0ODdjMjIzOWY1YTI5NjZmMDkwMmU0ZSIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYWExZDFhNjMzOTAyMjljNzk4MzQ3ZTgzYTA0MDU0NDFjOTQwMDAzNTI4NGFkMTY4YzFiZjZjZGYxZDcwYTM3MCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzQzZmQwZWIxZjUxM2ViNjAyYjA5OGMwNjIxZmZmZDg5MTZjZDE3ZjQ4MDM0MWNkNzRhNmQwMjQ1NDZkNzNkZiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiOGFkODRiMTFhOTgzMDVkNjQ4YzFhNThlNTI0YzBjMTBmMjFmMWNiM2M2ODA2NDNiNjQ2NDgxMGRkMjEwM2FlOCJ9"
+        },
+        {
+          "resource": "repo://src/game/Solver.h#L213-L213",
+          "version": "repo-lines-v1:sha256:b5cc1a9cda9cd9152310ac5007c390a9c9b5abc127ba7c62a46edd7b755fcde0:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYjVjYzFhOWNkYTljZDkxNTIzMTBhYzUwMDdjMzkwYTljOWI1YWJjMTI3YmE3YzYyYTQ2ZWRkN2I3NTVmY2RlMCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYjVjYzFhOWNkYTljZDkxNTIzMTBhYzUwMDdjMzkwYTljOWI1YWJjMTI3YmE3YzYyYTQ2ZWRkN2I3NTVmY2RlMCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiZTMyZjc1MmY1MDJiNWU1YTc4MzgyYWM1YjI3NmNhNGQxMmExOTgyODNlOGY5Mjk2ODI5Yzk0NDBjOWNiMmZmNSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMzI4Nzc1ZDRhY2E4YTk1YzhmOTlkNjlhMTFjMGY0NzJmZDhiN2QwYjc3Mzc0MjBkZThiY2M0ODgxM2E3OTRmMiJ9"
+        },
+        {
+          "resource": "repo://src/game/Solver.h#L387-L387",
+          "version": "repo-lines-v1:sha256:b5cc1a9cda9cd9152310ac5007c390a9c9b5abc127ba7c62a46edd7b755fcde0:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiYjVjYzFhOWNkYTljZDkxNTIzMTBhYzUwMDdjMzkwYTljOWI1YWJjMTI3YmE3YzYyYTQ2ZWRkN2I3NTVmY2RlMCIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiYjVjYzFhOWNkYTljZDkxNTIzMTBhYzUwMDdjMzkwYTljOWI1YWJjMTI3YmE3YzYyYTQ2ZWRkN2I3NTVmY2RlMCIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDg5NjkxZmI0NGQ2NTE0YmM2YTQzNzM3ODk5NjU2YmUzMjE3MTlkMjJiZDg0ODMwOGNjOGMyNGUyYjU1MTM3YSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiNTIxY2JkYjg1YmI0ZmZkMDg3ZTg3NDlhMTUwODM4MDI3Zjc5ZDY4ZjdiOThmYTRiYjI3MWUxYTU0MTFlNzdlYSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_2f2e7a5fd9da447488a875ab660d2e9d",
+      "statement": "The search with blocks stops after four million states.",
+      "evidence": [
+        {
+          "resource": "repo://src/game/Solver.h#L217-L217",
+          "version": "repo-lines-v1:sha256:cc0bb8ffe4f12631868f36e71868777450b23870eeb4262f5525cdac52b42c3c:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiY2MwYmI4ZmZlNGYxMjYzMTg2OGYzNmU3MTg2ODc3NzQ1MGIyMzg3MGVlYjQyNjJmNTUyNWNkYWM1MmI0MmMzYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiY2MwYmI4ZmZlNGYxMjYzMTg2OGYzNmU3MTg2ODc3NzQ1MGIyMzg3MGVlYjQyNjJmNTUyNWNkYWM1MmI0MmMzYyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzI4Nzc1ZDRhY2E4YTk1YzhmOTlkNjlhMTFjMGY0NzJmZDhiN2QwYjc3Mzc0MjBkZThiY2M0ODgxM2E3OTRmMiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiMjA3OTZhNjg1Mzk5OTk5MDU4MTEwNzk2ZTEzZTMyNzdlZmQ1MDVmNjcyOGJlZDZmOGM5ZmEwNGMzNjgwODgwMSJ9"
+        },
+        {
+          "resource": "repo://src/game/Solver.h#L261-L261",
+          "version": "repo-lines-v1:sha256:1424642f46b62bfbe4affc4735be5347fc094f6849efe56df522af1df528d1cc:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiMTQyNDY0MmY0NmI2MmJmYmU0YWZmYzQ3MzViZTUzNDdmYzA5NGY2ODQ5ZWZlNTZkZjUyMmFmMWRmNTI4ZDFjYyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiMTQyNDY0MmY0NmI2MmJmYmU0YWZmYzQ3MzViZTUzNDdmYzA5NGY2ODQ5ZWZlNTZkZjUyMmFmMWRmNTI4ZDFjYyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiNDI4M2ZiOTI2ZTNkYzU2MGIxMWRmNmMxMGY1ZDcxZTM0ZWQ5YzgxN2QwMWI0ZDlhYTBiYWM4OWIwNTY4NTAzYSIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjMsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTU0MTIxN2ExZmE0YmI0Mzc5ZGE5MmE4MzNlODViMmUzMjY1YzM3MWM4MmEzNGVkNjkzNmNlYzk0OGNhMDE1ZSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_7ed8f941235d46cdbf70639957edd6c7",
+      "statement": "Repair moves only the exit and unreachable coins, to the nearest reachable cell.",
+      "evidence": [
+        {
+          "resource": "repo://src/game/LevelRepair.h#L109-L134",
+          "version": "repo-lines-v1:sha256:ab0bbe784ca4a48455fe261ba27f98f34e31159791c23f816095a60693b084aa:eyJzZWxlY3RlZExpbmVDb3VudCI6MjYsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjhjZTAwM2MxM2IzZjY0NjBmYjViMjUyYjY4MzNmOTgyZTYzZTRmYmYzZDRkNDdhMDI0MjU4NjhhOTU0MGVkZWEiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6IjkyMWViNmM2OTVjMzc1NzI5MzhkZDAxMWM5MTU2MWM3ZmRiYmI3MDRiOGRlMGI2ZGYwZDIzYzc0OWM5M2JhZmEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6IjgzMzQ2YzBjMzgxMmRkZWZlOGNiZGJhYmMwNTU4MmFlZDJmYjc1ZWY1ZTU1MTRkYjU2NmYxZmIyNGY5MGNkMjQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjVkMDAzODAwZDViYTVhYjU1NmY3NzcxNTY1YTI3ODRhMjJmOTQyNzdjMWJiZDkwOTY4MDQ0NTgwY2QxNzFkYjQifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-24T00:12:11.004Z"
+  }
+}

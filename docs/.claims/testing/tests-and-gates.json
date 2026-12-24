@@ -1,0 +1,40 @@
+{
+  "schemaVersion": 1,
+  "pageVersion": "sha256:31fae1dab23147d7af4ebb3106831c33f2bff22416cfe8195cf1250af58c06e5",
+  "claims": [
+    {
+      "id": "claim_fd8bb1ffffc649cfb8a04bea536c9e7d",
+      "statement": "The performance gate compares ratios to a calibration loop instead of absolute times.",
+      "evidence": [
+        {
+          "resource": "repo://tools/perf_gate.cpp#L7-L20",
+          "version": "repo-lines-v1:sha256:39f81a471096a0d14897a01ccb15d0bc0a5d94020b00f9b7875b3f5a61bf548a:eyJzZWxlY3RlZExpbmVDb3VudCI6MTQsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjFhN2M4ZTNlNzY3ZjhiNzRjZjQyNjI3ZjNhN2FhNjE4ZjUwYjUzNjllZWYxNzUwN2NhNzgzNzhhNDBlMjIzNDMiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImZmYjQxM2ZiYmExYWI5YTY3MDA1ODk1MmFiMzc5ODRkN2FjYTFjMDBkZTcyZTZhODI2NWJlNzczZjAxOGY5NDEiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImViMTdkZDJjMzUxOGRjNDgyYjg5YzlmYmNjYjJkZmM1ZjEwZTJlNjFkOWVjNTNlMDcxZjhlZTAzYmQ3MjE3ZjQiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6ImQ3MmE4NTdhYTUwOWRiOGZiMzBjZjEyMGRhMjllOTFjMzQ1NjNiZjVlZDhiMTFjYzljMTkxMTdlNzFmNGYyZDcifQ"
+        }
+      ]
+    },
+    {
+      "id": "claim_eec63a4e6129497da57813e308a4e0b0",
+      "statement": "CI runs the performance gate with a tolerance of 0.75.",
+      "evidence": [
+        {
+          "resource": "repo://.github/workflows/perf.yml#L40-L40",
+          "version": "repo-lines-v1:sha256:fd3647682a13a726b7fcf716ae7b9bde2dfe5ded63f2dbcd81ecd8e1dfdb8ca3:eyJzZWxlY3RlZExpbmVDb3VudCI6MSwiZmlyc3RTZWxlY3RlZExpbmVIYXNoIjoiZmQzNjQ3NjgyYTEzYTcyNmI3ZmNmNzE2YWU3YjliZGUyZGZlNWRlZDYzZjJkYmNkODFlY2Q4ZTFkZmRiOGNhMyIsImxhc3RTZWxlY3RlZExpbmVIYXNoIjoiZmQzNjQ3NjgyYTEzYTcyNmI3ZmNmNzE2YWU3YjliZGUyZGZlNWRlZDYzZjJkYmNkODFlY2Q4ZTFkZmRiOGNhMyIsInByZWNlZGluZ0NvbnRleHRMaW5lQ291bnQiOjMsInByZWNlZGluZ0NvbnRleHRIYXNoIjoiMzdjY2E5NzFlZmJlZjk4YTMyNzQ0NjA3NjYwMzFiZTMzZGY3ZDA4ZjgyMDE1ZDhhNmYxYjRjMTAxNzdjZDg0YiIsImZvbGxvd2luZ0NvbnRleHRMaW5lQ291bnQiOjAsImZvbGxvd2luZ0NvbnRleHRIYXNoIjoiZTNiMGM0NDI5OGZjMWMxNDlhZmJmNGM4OTk2ZmI5MjQyN2FlNDFlNDY0OWI5MzRjYTQ5NTk5MWI3ODUyYjg1NSJ9"
+        }
+      ]
+    },
+    {
+      "id": "claim_24b24284bfda442291a111eff69c96f0",
+      "statement": "New test files are found by CMake through their file name.",
+      "evidence": [
+        {
+          "resource": "repo://CMakeLists.txt#L56-L68",
+          "version": "repo-lines-v1:sha256:b26eb176328a1a4bf3b18ab2dd332df6edd5ed0267b97565eb835f42506b877f:eyJzZWxlY3RlZExpbmVDb3VudCI6MTMsImZpcnN0U2VsZWN0ZWRMaW5lSGFzaCI6IjViZjBkZWExMDBjYTY5YzFiNGU5MzFhMDUzODI1Y2RiMTg1MWQ3NGNhNGM5ODY2YTE3M2E0MmNkNTVhMzIzYWIiLCJsYXN0U2VsZWN0ZWRMaW5lSGFzaCI6ImIyYmQ4MjRlYWVlYjEwN2Q3NDFhOTQ5ODdmMzUwYjI0ZGFkNjY2M2ZhODIzMWEyMzI5OTI5YmU2MWFjNjI4MjYiLCJwcmVjZWRpbmdDb250ZXh0TGluZUNvdW50IjozLCJwcmVjZWRpbmdDb250ZXh0SGFzaCI6ImMzZTc1MzczMTNkNjY2YzFiNWYwMmM2MTYxOThlNDhkMzdkZGI2MDkzZDg5MGM0MmY3NmJlOWU1ZjdmZTU2OTMiLCJmb2xsb3dpbmdDb250ZXh0TGluZUNvdW50IjozLCJmb2xsb3dpbmdDb250ZXh0SGFzaCI6IjAzZDE4MDEzNmYxNzE4Yjk2MGVlODRhYWM3ZmNiODE5ZDVhYjRmYmFkZDdhMWE5NDdhMDgwYzkyMWRjNDVlMGUifQ"
+        }
+      ]
+    }
+  ],
+  "verification": {
+    "by": "openwiki/0.11.0",
+    "at": "2026-12-24T00:12:11.004Z"
+  }
+}
